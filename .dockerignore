@@ -1,0 +1,14 @@
+.git
+.gitignore
+.venv
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache
+.ipynb_checkpoints
+data/raw/*
+!data/raw/.gitkeep
+data/outputs/*
+!data/outputs/.gitkeep
+.env

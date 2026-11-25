@@ -1,0 +1,59 @@
+# Default Configuration for Noise Classification & Adaptive Filtering
+
+classifier:
+  # Salt & Pepper detection thresholds
+  salt_pepper:
+    extreme_low: 5          # Pixel values <= 5 considered candidate salt
+    extreme_high: 250       # Pixel values >= 250 considered candidate pepper
+    median_diff_threshold: 40  # Minimum deviation from local median
+    min_noise_ratio: 0.005  # Minimum ratio of corrupted pixels to classify as S&P
+
+  # Gaussian noise estimation (Wavelet / Laplacian MAD)
+  gaussian:
+    min_sigma: 4.0          # Minimum estimated sigma to trigger Gaussian filtering
+    patch_size: 16          # Size of patches for flat-region variance estimation
+
+  # Burst detection
+  burst:
+    min_frames: 3           # Minimum consecutive frames required for burst mode
+
+filters:
+  adaptive_median:
+    initial_window: 3
+    max_window: 7
+
+  wiener:
+    kernel_size: 5
+
+  bilateral:
+    d: 9
+    sigma_color: 75
+    sigma_space: 75
+
+  nlm:
+    h: 10
+    template_window_size: 7
+    search_window_size: 21
+
+  burst_alignment:
+    max_features: 1000
+    good_match_ratio: 0.15
+    min_inliers: 10
+    fallback_method: "phase_correlation"  # phase_correlation | template_matching
+
+  gaussian_router:
+    mode: "auto"            # auto | wiener | bilateral | nlm
+    nlm_sigma_threshold: 12.0
+
+postprocessing:
+  clahe:
+    enabled: false          # Bật thủ công hoặc tự động khi ảnh thiếu sáng sau denoise
+    clip_limit: 2.0
+    tile_grid_size: [8, 8]
+
+  sharpening:
+    enabled: true
+    method: "unsharp_mask"  # unsharp_mask or laplacian
+    amount: 1.2
+    radius: 1.0
+    threshold: 2
