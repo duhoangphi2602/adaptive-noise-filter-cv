@@ -12,11 +12,12 @@ concurrency:
 
 jobs:
   lint-and-test:
-    name: Lint & Test (Python ${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    name: Lint & Test (${{ matrix.os }} / Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, windows-latest]
         python-version: ["3.10", "3.11", "3.12"]
 
     steps:
@@ -31,6 +32,13 @@ jobs:
 
       - name: Install dependencies
         run: uv sync --locked --extra dev
+
+      - name: Verify requirements exports match uv.lock
+        if: runner.os == 'Linux' && matrix.python-version == '3.12'
+        run: |
+          uv export --no-hashes --no-emit-project --no-dev -o requirements.txt
+          uv export --no-hashes --no-emit-project --extra dev -o requirements-dev.txt
+          git diff --exit-code requirements.txt requirements-dev.txt
 
       - name: Run Ruff linter
         run: uv run ruff check src/ tests/
