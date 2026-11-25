@@ -49,6 +49,9 @@ venv.bak/
 *.swo
 *~
 .DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
 
 # Testing and coverage
 .tox/
