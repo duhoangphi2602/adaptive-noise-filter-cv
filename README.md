@@ -2,7 +2,7 @@
 
 Pipeline tự động **phân loại nhiễu ảnh số** và **định tuyến bộ lọc thích nghi** (Adaptive Noise Classification & Filtering Pipeline), phát triển cho môn học & nghiên cứu Xử lý ảnh số (Digital Image Processing).
 
-> **Trạng thái hiện tại (`v0.1.0`):** Dự án đang ở giai đoạn hoàn thiện bộ khung, môi trường và đặc tả kỹ thuật (`docs/`). Phần lớn module xử lý cốt lõi (`pipeline.py`, `classifier/`, `filters/`, `postprocessing/`, `metrics/`, `tests/`) được thiết kế theo đặc tả trong [`docs/spec.md`](docs/spec.md).
+> **Trạng thái hiện tại (`v0.1.0`):** Đã hoàn thiện toàn bộ các module cốt lõi (`pipeline.py`, `classifier/`, `filters/`, `preprocessing/`, `postprocessing/`, `metrics/`), bộ unit test (`pytest`), benchmark suite (`metrics/benchmark.py`) và GitHub Actions CI/CD (`.github/workflows/ci.yml`).
 
 ---
 

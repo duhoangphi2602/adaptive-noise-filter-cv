@@ -130,9 +130,11 @@ class AdaptiveNoiseFilterPipeline:
             )
         if filter_name == "nlm":
             cfg = self.filters_cfg.get("nlm", {})
+            base_h = float(cfg.get("h", 10.0))
+            effective_h = max(base_h, float(sigma) * 0.9) if sigma > 0.0 else base_h
             return nlm_filter(
                 image_01,
-                h=float(cfg.get("h", 10.0)),
+                h=effective_h,
                 template_window_size=int(cfg.get("template_window_size", 7)),
                 search_window_size=int(cfg.get("search_window_size", 21)),
             )

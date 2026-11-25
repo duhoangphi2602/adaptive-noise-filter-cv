@@ -1,0 +1,32 @@
+# AGENTS.md — Quy tắc triển khai & Nghiệm thu Project
+
+Mọi agent (chính, subagent, reviewer) khi làm việc trong repository `adaptive-noise-filter-cv` **bắt buộc** tuân thủ 4 nguyên tắc sau:
+
+## 1. Verify trước khi hành động (Zero-Assumption, Verify-First)
+- Trước khi sửa code, cấu hình hay chạy lệnh, phải đọc và xác thực trực tiếp trạng thái thực tế bằng tool (`read_file`, `search_files`, `terminal`):
+  - Cấu trúc module, signature, quy ước `dtype` và edge cases trong `docs/spec.md`, `docs/architecture.md`, `docs/evaluation.md`.
+  - Tham số thực tế trong `configs/default.yaml` và dependencies trong `pyproject.toml` / `uv.lock`.
+  - Môi trường chạy cô lập trong `.venv/` qua `uv run ...` (tuyệt đối không cài gói ra Python hệ điều hành).
+- Cấm suy đoán tên hàm, đường dẫn, tham số hoặc giả định kết quả chưa chạy thực tế.
+
+## 2. Ưu tiên nguồn từ Tài liệu học (Course-Docs-First)
+- Khi triển khai thuật toán, công thức toán học, ngưỡng phát hiện nhiễu, phương pháp lọc hay tiêu chuẩn đánh giá:
+  1. **Ưu tiên số 1:** Đối chiếu tài liệu môn học **Image Processing** (ClickUp Doc `📚 Kiến thức môn học: Xử lý ảnh`, các slide PDF chương 02–14 và Labs `Day 1`–`Day 8`, `Kiểm tra` trên Google Drive) cùng bộ spec dự án (`docs/`).
+  2. **Ưu tiên số 2:** Tài liệu chính thức của thư viện đang dùng (`OpenCV`, `SciPy`, `scikit-image`, `NumPy`).
+- Nếu cần điều chỉnh công thức/tham số so với slide lý thuyết để phù hợp thực tế kỹ thuật (ví dụ chuẩn hóa `float32 [0, 1]`, xử lý biên, hiệu năng), phải ghi rõ lý do trong docstring/comment và đối chiếu lại với `docs/spec.md`.
+
+## 3. Mục tiêu cuối & Mức nghiệm thu cho từng bước (Step Goal & Acceptance Gate)
+- Trước khi bắt đầu mỗi bước triển khai, phải định nghĩa rõ:
+  - **Mục tiêu cuối (End Goal):** Kết quả cụ thể của bước đó (module/file/tính năng nào hoàn thiện).
+  - **Mức nghiệm thu (Acceptance Criteria):** Các tiêu chí định lượng, kiểm chứng được (ví dụ: khớp signature trong `docs/spec.md`, `uv run ruff check src/ tests/` đạt 0 lỗi, `uv run pytest -v` pass 100%, coverage đạt ngưỡng, chỉ số PSNR/SSIM/latency hợp lệ trên test synthetic).
+- **Quy tắc hoàn thành:** Chỉ được coi là xong khi **đạt 100% mức nghiệm thu** dựa trên output thực thi thật sau lần chỉnh sửa cuối cùng. Không báo hoàn thành nếu mới viết xong code mà chưa chạy kiểm chứng.
+
+## 4. Agent Review độc lập & Vòng lặp làm lại (Independent Review & Rework)
+- Sau khi agent triển khai (Implementer) hoàn thành một bước/module và tự chạy pass lint + test:
+  - **Bắt buộc** có **1 Reviewer Agent độc lập** (chạy ở ngữ cảnh tách biệt với agent viết code) kiểm tra lại toàn bộ diff và kết quả test.
+  - **Checklist của Reviewer Agent:**
+    1. Đúng công thức/nguyên lý từ **tài liệu học** và `docs/spec.md` / `docs/architecture.md`.
+    2. Đúng quy ước `dtype` (`float32 [0, 1]` nội bộ, trả về `dtype` gốc), xử lý ảnh 2D/3D/edge cases.
+    3. Không lọt gói ra ngoài `.venv/`, không hardcode kết quả, không làm suy yếu assertion trong test.
+    4. `ruff` và `pytest` chạy thật sau sửa đổi cuối cùng đều pass.
+- Nếu Reviewer Agent kết luận **CHƯA ĐẠT / CẦN SỬA**: Implementer bắt buộc quay lại sửa đúng các điểm bị chỉ ra, chạy lại toàn bộ kiểm chứng và gửi Reviewer Agent duyệt lại. Chỉ khi Reviewer xác nhận **PASS** mới được chốt hoàn thành bước.
