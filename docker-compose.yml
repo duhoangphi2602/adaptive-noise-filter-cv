@@ -22,3 +22,18 @@ services:
     environment:
       - PYTHONPATH=/app/src
     command: jupyter lab --ip=0.0.0.0 --port=8888 --no-browser --allow-root --NotebookApp.token=''
+
+  demo:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: noise_filter_cv_demo
+    profiles:
+      - demo
+    ports:
+      - "8501:8501"
+    volumes:
+      - .:/app
+    environment:
+      - PYTHONPATH=/app/src:/app
+    command: sh -c "uv pip install --system --break-system-packages -e '.[ocr,demo]' && streamlit run app/main.py --server.address 0.0.0.0 --server.port 8501"
