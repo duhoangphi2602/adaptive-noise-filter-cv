@@ -1,43 +1,77 @@
 # Giao thức Đánh giá & Benchmark (`docs/evaluation.md`)
 
-Tài liệu này quy định chuẩn mực tạo dữ liệu kiểm thử, chỉ số đánh giá và kỷ luật chống rò rỉ dữ liệu cho `noise-filter-cv`.
+Tài liệu này quy định chuẩn mực tạo dữ liệu kiểm thử, chỉ số đánh giá (bao gồm OCR metrics cho **v0.2.0**), bảng Ablation Study và kỷ luật chống rò rỉ dữ liệu cho `noise-filter-cv`.
 
 ---
 
 ## 1. Dữ liệu & Tạo tập Synthetic
 
-- **Ảnh gốc sạch (`data/raw/`):** Tập ảnh đa dạng kịch bản (chân dung/vùng phẳng, kiến trúc/nhiều cạnh sắc nét, texture tự nhiên, ảnh thiếu sáng).
-- **Tập tổng hợp (`data/synthetic/`):** Sinh từ `data/raw/` với seed cố định (reproducible) theo 4 nhóm kịch bản:
-  1. **Salt & Pepper:** Tỉ lệ nhiễu $p \in \{0.02, 0.05, 0.15, 0.30\}$.
-  2. **Gaussian:** Độ lệch chuẩn $\sigma \in \{5, 10, 20, 35, 50\}$ (thang `0–255`).
-  3. **Mixed (S&P + Gaussian):** Kết hợp $p \in \{0.05, 0.10\}$ và $\sigma \in \{10, 25\}$.
-  4. **Burst:** Chuỗi $N \in \{3, 5, 7\}$ frame có dịch chuyển nhỏ (tịnh tiến / xoay nhẹ) + nhiễu Gaussian độc lập trên từng frame.
+### 1.1. Ảnh gốc sạch (`data/raw/`)
+- **Ảnh tự nhiên (v0.1.0):** `camera_gray.png`, `astronaut_bgr.png`, `chelsea_bgr.png`, `coffee_bgr.png` (sinh từ `skimage.data` khi thư mục trống).
+- **Ảnh tài liệu kèm Ground-Truth (`data/raw/documents/` — mới ở v0.2.0):**
+  - Mỗi ảnh tài liệu `<stem>.png` bắt buộc đi kèm file văn bản `<stem>.txt` chứa ground-truth text (UTF-8, có dấu tiếng Việt / ký tự hóa đơn nếu là tài liệu tiếng Việt).
+  - Đa dạng kịch bản: văn bản in font mảnh có dấu, hóa đơn/bảng số liệu, trang sách nhiều lề trắng, ảnh tài liệu màu có con dấu/logo.
+
+### 1.2. Các kịch bản suy biến (`data/synthetic/`, cố định `seed`)
+Sinh từ `data/raw/` bằng `np.random.default_rng(seed)` theo **7 nhóm kịch bản**:
+
+1. **Salt & Pepper:** Tỉ lệ nhiễu $p \in \{0.02, 0.05, 0.15, 0.30\}$.
+2. **Gaussian:** Độ lệch chuẩn $\sigma \in \{5, 10, 20, 35, 50\}$ (thang `0–255`).
+3. **Mixed (S&P + Gaussian):** Kết hợp $p \in \{0.05, 0.10\}$ và $\sigma \in \{10, 25\}$.
+4. **Burst (v0.1.0):** Chuỗi $N \in \{3, 5, 7\}$ frame có dịch chuyển nhỏ (tịnh tiến `±3 px`, xoay `±1.5°`) + nhiễu Gaussian độc lập ($\sigma = 20$).
+5. **Document Shadow (M2 — mới):** Trường suy giảm ánh sáng tổng hợp $S(x, y) \in [0.35, 1.0]$ (gradient chéo hoặc vignette hướng tâm mô phỏng bóng tay/đèn bàn):
+   $$I_{\text{shadow}}(x, y) = \text{clip}\!\left(I(x, y) \cdot S(x, y),\ 0,\ 1\right)$$
+   kèm nhiễu Gaussian nhẹ ($\sigma = 10$).
+6. **Document Combo (Shadow + Mixed — mới):** Bóng đổ $S(x, y) \in [0.40, 1.0]$ + S&P ($p \in \{0.03, 0.08\}$) + Gaussian ($\sigma \in \{10, 20\}$).
+7. **Document Burst (M4 — mới):** Chuỗi $N \in \{3, 5, 7\}$ frame tài liệu thiếu sáng (nhân `0.65`) có rung tay nhỏ (`±4 px`, `±1.5°`) + nhiễu Gaussian độc lập ($\sigma = 20$).
 
 ---
 
 ## 2. Chỉ số đánh giá (Metrics)
 
-| Nhóm | Chỉ số | Mục tiêu |
-|---|---|---|
-| Độ trung thực tín hiệu | **PSNR (dB)** | Càng cao càng tốt (so sánh với ảnh gốc sạch trong `data/raw/`) |
-| Độ tương đồng cấu trúc | **SSIM** (`[0, 1]`) | Đánh giá khả năng giữ cạnh và texture |
-| Hiệu năng thực thi | **Latency trung bình / ảnh (ms)** | Đo riêng lẻ cho single-frame (Wiener/Bilateral/NLM) và burst-mode |
-| Độ chính xác phân loại | **Classification Accuracy / $\hat{\sigma}$ MAE** | Kiểm chứng `NoiseClassifier` nhận diện đúng loại nhiễu & ước lượng sát $\sigma$ thực |
+| Nhóm | Chỉ số | Chiều tối ưu | Ghi chú |
+|---|---|---|---|
+| Độ trung thực tín hiệu | **PSNR (dB)** | Càng cao càng tốt | So sánh với ảnh gốc sạch trong `data/raw/` |
+| Độ tương đồng cấu trúc | **SSIM** (`[0, 1]`) | Càng cao càng tốt | Đánh giá khả năng giữ cạnh, nét chữ và texture |
+| Hiệu năng thực thi | **Latency trung bình / ảnh (ms)** | Càng thấp càng tốt | Đo riêng single-frame và burst-mode |
+| Độ chính xác phân loại | **Classification Accuracy / $\hat{\sigma}$ MAE** | Acc ↑, MAE ↓ | Kiểm chứng `NoiseClassifier` không báo giả trên chữ sạch & sát $\sigma$ thực |
+| Chất lượng OCR *(M4, optional `[ocr]`)* | **CER** (Character Error Rate) | **Càng thấp càng tốt** | Levenshtein ký tự / `max(1, len(ref))`; `0.0` = khớp tuyệt đối |
+| Chất lượng OCR *(M4, optional `[ocr]`)* | **WER** (Word Error Rate) | **Càng thấp càng tốt** | Levenshtein từ / `max(1, len(ref_words))` |
+| Chất lượng OCR *(M4, optional `[ocr]`)* | **Mean OCR Confidence** (`[0, 1]`) | **Càng cao càng tốt** | Trung bình độ tự tin các box chữ từ RapidOCR ONNX |
+
+*(Khi chạy benchmark không có `--with-ocr` hoặc chưa cài `[ocr]`, các trường `mean_cer`, `mean_wer`, `mean_ocr_confidence` xuất giá trị `null` trong JSON và `-` trong Markdown.)*
 
 ---
 
-## 3. So sánh Baseline & Ablation Study
+## 3. So sánh Baseline & Ma trận Ablation Study
 
-Mỗi báo cáo benchmark phải đối chiếu ít nhất các cấu hình sau trên cùng tập ảnh:
-1. **No-filter Baseline:** Ảnh nhiễu chưa lọc.
-2. **Single-filter Baselines:** Ép chạy cố định `wiener`, `bilateral`, `nlm`, hoặc `adaptive_median`.
-3. **Full Adaptive Pipeline (`mode: auto`):** Tự động phân loại + định tuyến + khử tuần tự (với Mixed noise).
-4. **Ablation:** Kiểm chứng tác động của **khử tuần tự S&P → Gaussian** so với chạy ngược lại, và tác động của **CLAHE sau khử nhiễu** so với trước khử nhiễu.
+Mỗi báo cáo benchmark v0.2.0 phải đối chiếu ít nhất các cấu hình sau trên cùng tập ảnh test:
+
+| Method ID | Mô tả cấu hình | PSNR (dB) | SSIM | Latency (ms) | CER ↓ | WER ↓ | OCR Conf ↑ |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `no_filter` | Ảnh suy biến gốc (baseline) | _từ run_ | _từ run_ | 0.0 | _từ run_ | _từ run_ | _từ run_ |
+| `single_wiener` | Ép chạy cố định Wiener | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ |
+| `single_bilateral` | Ép chạy cố định Bilateral | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ |
+| `single_nlm` | Ép chạy cố định NLM | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ |
+| `ablation_reverse_gaussian_first` | Mixed: Gaussian **trước** Adaptive Median | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ |
+| `ablation_clahe_before` | CLAHE **trước** khử nhiễu | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ |
+| `ablation_illum_before_denoise` | M2 khử bóng nền **trước** khử nhiễu | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ |
+| `adaptive_auto_v010` | Pipeline v0.1.0 (`M1/M2/auto-CLAHE` tắt) | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ |
+| `adaptive_auto_v020` | Pipeline đầy đủ v0.2.0 (`M1` + S&P→Gaussian + `M2` + `M3 auto-CLAHE` + sharpening) | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ |
+
+*(Không điền số giả trước khi chạy thực tế. Cột định lượng chỉ được điền từ output `data/outputs/benchmark_report.json` của Phase 2.)*
 
 ---
 
 ## 4. Kỷ luật chống rò rỉ dữ liệu (Anti-Data Leakage)
 
-- **Tách biệt tập tinh chỉnh và tập đánh giá:** Không tinh chỉnh ngưỡng `configs/default.yaml` trên chính các ảnh dùng để báo cáo kết quả cuối cùng.
-- **Kiểm soát ảnh gần trùng lặp (Near-duplicate):** Nếu ảnh gốc trong `data/raw/` được trích xuất từ cùng một cảnh/video hoặc burst, các biến thể của cùng cảnh đó chỉ được nằm ở **một** phía (tập tuning hoặc tập test), không chia đôi qua hai tập.
-- **Cố định seed:** Mọi script sinh nhiễu trong `data/synthetic/` phải ghi nhận random seed để kết quả benchmark có thể tái lập 100%.
+1. **Tách biệt tập tinh chỉnh (`tuning`) và tập đánh giá (`test`):**
+   - Dùng `split_raw_images(raw_paths, tune_ratio=0.5)` tách theo `stem` của ảnh gốc sạch.
+   - Tuyệt đối không tinh chỉnh ngưỡng `configs/default.yaml` (như `stroke_tol`, `auto_brightness_threshold`, `max_saturated_ratio`) trên các ảnh thuộc tập `test`.
+2. **Kiểm soát ảnh gần trùng lặp (Near-duplicate):**
+   - Mọi biến thể tổng hợp (bóng đổ, S&P, Gaussian, burst frames) sinh từ cùng một trang tài liệu / cảnh gốc chỉ được nằm trong **một** tập duy nhất (`tuning` hoặc `test`), không chia đôi qua hai tập.
+3. **Tách bạch Ground-Truth OCR:**
+   - File `<stem>.txt` chỉ dùng để tính `CER`/`WER` sau khi pipeline đã xuất ảnh cuối cùng; pipeline tuyệt đối không đọc ground-truth text trong quá trình khử nhiễu hay định tuyến.
+4. **Tái lập 100% (Reproducibility):**
+   - Ghi nhận `seed`, `schema_version` (`"0.2.0"`), danh sách `eval_images` và cấu hình benchmark vào `benchmark_report.json`.
+   - Với `optional [ocr]`: ghi nhận phiên bản `rapidocr-onnxruntime` vào metadata báo cáo để đảm bảo tái lập giữa các lần chạy.

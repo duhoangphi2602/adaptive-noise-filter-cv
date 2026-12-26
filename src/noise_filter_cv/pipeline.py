@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 import yaml
 
-from noise_filter_cv.classifier.detector import NoiseClassifier, NoiseType
+from noise_filter_cv.classifier.detector import NoiseClassifier, NoiseType, _to_gray_255
 from noise_filter_cv.filters.adaptive_median import adaptive_median_filter
 from noise_filter_cv.filters.bilateral import bilateral_filter
 from noise_filter_cv.filters.burst import align_and_merge_burst_with_info
@@ -19,8 +19,18 @@ from noise_filter_cv.filters.nlm import nlm_filter
 from noise_filter_cv.filters.wiener import wiener_filter
 from noise_filter_cv.postprocessing.sharpening import sharpen_image
 from noise_filter_cv.preprocessing.clahe import apply_clahe
+from noise_filter_cv.preprocessing.illumination import normalize_illumination
 
 _IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}
+_VALID_STEP_OVERRIDES = {
+    "burst",
+    "adaptive_median",
+    "gaussian",
+    "illumination",
+    "clahe",
+    "sharpening",
+}
+_VALID_CLAHE_MODES = {"off", "on", "auto"}
 
 
 @dataclass
@@ -32,6 +42,10 @@ class PipelineResult:
     sigma_estimate: float
     applied_filters: list[str]
     latency_ms: float
+    # v0.2.0 M3 extensions (defaults preserve v0.1.0 backward compatibility)
+    sp_mask: np.ndarray | None = None
+    intermediates: dict[str, np.ndarray] | None = None
+    telemetry: dict[str, Any] | None = None
 
 
 def _normalize_input_image(image: np.ndarray) -> tuple[np.ndarray, np.dtype[Any], bool]:
@@ -82,6 +96,7 @@ class AdaptiveNoiseFilterPipeline:
     def __init__(self, config: dict[str, Any] | None = None) -> None:
         self.config: dict[str, Any] = config or {}
         self.classifier = NoiseClassifier(self.config.get("classifier", {}))
+        self.pre_cfg: dict[str, Any] = self.config.get("preprocessing", {})
         self.filters_cfg: dict[str, Any] = self.config.get("filters", {})
         self.post_cfg: dict[str, Any] = self.config.get("postprocessing", {})
 
@@ -140,15 +155,69 @@ class AdaptiveNoiseFilterPipeline:
             )
         raise ValueError(f"Unknown Gaussian filter: {filter_name}")
 
+    def _resolve_clahe_decision(
+        self,
+        working_01: np.ndarray,
+        clahe_cfg: dict[str, Any],
+        enable_clahe: bool | None,
+        override: bool | None,
+    ) -> tuple[bool, str, str | None]:
+        """Resolve whether CLAHE runs, returning (active, mode, reason)."""
+        mode = str(clahe_cfg.get("mode", "off"))
+        if mode not in _VALID_CLAHE_MODES:
+            raise ValueError(f"Unsupported clahe.mode {mode!r}; expected one of {_VALID_CLAHE_MODES}")
+
+        if override is not None:
+            return bool(override), mode, "override" if override else None
+        if enable_clahe is not None:
+            return bool(enable_clahe), mode, "override" if enable_clahe else None
+        if mode == "on":
+            return True, mode, "manual_on"
+        if mode == "off":
+            enabled = bool(clahe_cfg.get("enabled", False))
+            return enabled, mode, "manual_on" if enabled else None
+
+        # mode == "auto": evaluate on current image (after denoise and illumination normalization)
+        gray_255 = _to_gray_255(working_01)
+        stats = self.classifier.compute_luminance_stats(gray_255)
+        if stats["dynamic_range"] < 1e-3:
+            return False, mode, None
+
+        b_thresh = float(clahe_cfg.get("auto_brightness_threshold", 110.0))
+        c_thresh = float(clahe_cfg.get("auto_contrast_threshold", 35.0))
+        p99_p1_thresh = float(clahe_cfg.get("auto_p99_p1_threshold", 120.0))
+        ll_thresh = float(clahe_cfg.get("auto_low_light_ratio", 0.35))
+
+        if stats["mean_brightness"] < b_thresh:
+            return True, mode, "auto_low_brightness"
+        if stats["contrast_std"] < c_thresh and stats["p99_p1_range"] < p99_p1_thresh:
+            return True, mode, "auto_low_contrast"
+        if stats["low_light_ratio"] >= ll_thresh:
+            return True, mode, "auto_low_light_ratio"
+        return False, mode, None
+
     def run(
         self,
         input_data: np.ndarray | list[np.ndarray],
         gaussian_mode: str | None = None,
         enable_clahe: bool | None = None,
+        return_intermediates: bool = False,
+        step_overrides: dict[str, bool] | None = None,
     ) -> PipelineResult:
+        if step_overrides is not None:
+            unknown = set(step_overrides.keys()) - _VALID_STEP_OVERRIDES
+            if unknown:
+                raise ValueError(
+                    f"Unknown step_overrides key(s): {sorted(unknown)}; "
+                    f"expected subset of {sorted(_VALID_STEP_OVERRIDES)}"
+                )
+        overrides: dict[str, bool] = dict(step_overrides) if step_overrides else {}
+
         start_time = time.perf_counter()
         applied_filters: list[str] = []
         detected_noises: list[NoiseType] = []
+        intermediates: dict[str, np.ndarray] | None = {} if return_intermediates else None
+        burst_method: str | None = None
 
         if isinstance(input_data, list):
             if not input_data:
@@ -163,8 +232,18 @@ class AdaptiveNoiseFilterPipeline:
 
             norm_frames = [_normalize_input_image(f) for f in input_data]
             _, orig_dtype, has_singleton = norm_frames[0]
+            if intermediates is not None:
+                intermediates["input"] = _restore_output_image(
+                    norm_frames[0][0], orig_dtype, has_singleton
+                )
 
-            if len(norm_frames) >= self.classifier.min_frames:
+            burst_allowed = overrides.get("burst", True)
+            enough_frames = (
+                len(norm_frames) >= 2
+                if overrides.get("burst") is True
+                else len(norm_frames) >= self.classifier.min_frames
+            )
+            if burst_allowed and enough_frames:
                 detected_noises.append(NoiseType.BURST)
                 burst_cfg = self.filters_cfg.get("burst_alignment", {})
                 working, burst_method = align_and_merge_burst_with_info(
@@ -175,13 +254,19 @@ class AdaptiveNoiseFilterPipeline:
                     fallback_method=str(burst_cfg.get("fallback_method", "phase_correlation")),
                 )
                 applied_filters.append(burst_method)
+                if intermediates is not None:
+                    intermediates["burst_merged"] = _restore_output_image(
+                        working, orig_dtype, has_singleton
+                    )
             else:
                 working = norm_frames[0][0]
                 applied_filters.append("burst_fallback_single_frame")
         else:
             working, orig_dtype, has_singleton = _normalize_input_image(input_data)
+            if intermediates is not None:
+                intermediates["input"] = _restore_output_image(working, orig_dtype, has_singleton)
 
-        report = self.classifier.detect(working)
+        report = self.classifier.detect(working, return_mask=return_intermediates)
         for label in report.labels:
             if label not in detected_noises and not (
                 label == NoiseType.CLEAN and NoiseType.BURST in detected_noises
@@ -192,7 +277,10 @@ class AdaptiveNoiseFilterPipeline:
         has_sp = NoiseType.SALT_PEPPER in report.labels
 
         # Sequential Mixed-Noise Removal: Salt & Pepper first, then re-estimate sigma
-        if has_sp:
+        amf_active = (
+            bool(overrides["adaptive_median"]) if "adaptive_median" in overrides else has_sp
+        )
+        if amf_active:
             amf_cfg = self.filters_cfg.get("adaptive_median", {})
             working = adaptive_median_filter(
                 working,
@@ -200,24 +288,59 @@ class AdaptiveNoiseFilterPipeline:
                 max_window=int(amf_cfg.get("max_window", 7)),
             )
             applied_filters.append("adaptive_median")
+            if intermediates is not None:
+                intermediates["adaptive_median"] = _restore_output_image(
+                    working, orig_dtype, has_singleton
+                )
             sigma = self.classifier.estimate_gaussian_sigma_image(working)
 
         router_cfg = self.filters_cfg.get("gaussian_router", {})
         effective_mode = gaussian_mode or str(router_cfg.get("mode", "auto"))
 
         # Run Gaussian denoising if sigma >= min_sigma or manual filter override is requested
+        default_gaussian = sigma >= self.classifier.min_sigma or effective_mode != "auto"
         should_denoise_gaussian = (
-            sigma >= self.classifier.min_sigma or effective_mode != "auto"
+            bool(overrides["gaussian"]) if "gaussian" in overrides else default_gaussian
         )
         if should_denoise_gaussian:
             chosen = self._select_gaussian_filter(sigma, effective_mode)
             working = self._apply_gaussian_filter(working, chosen, sigma)
             applied_filters.append(chosen)
+            if intermediates is not None:
+                intermediates["gaussian_denoised"] = _restore_output_image(
+                    working, orig_dtype, has_singleton
+                )
 
-        # Optional CLAHE post-denoising
+        # M2: Document illumination normalization (AFTER denoising, BEFORE CLAHE & sharpening)
+        illum_cfg = self.pre_cfg.get("illumination", {})
+        illum_active = (
+            bool(overrides["illumination"])
+            if "illumination" in overrides
+            else bool(illum_cfg.get("enabled", False))
+        )
+        if illum_active:
+            raw_k = illum_cfg.get("kernel_size", None)
+            working = normalize_illumination(
+                working,
+                method=str(illum_cfg.get("method", "morphology_divide")),
+                kernel_size=int(raw_k) if raw_k is not None else None,
+                gaussian_sigma=float(illum_cfg.get("gaussian_sigma", 35.0)),
+                target_bg=float(illum_cfg.get("target_bg", 0.92)),
+                eps=float(illum_cfg.get("eps", 1e-3)),
+            )
+            applied_filters.append("illumination_normalize")
+            if intermediates is not None:
+                intermediates["illumination_normalized"] = _restore_output_image(
+                    working, orig_dtype, has_singleton
+                )
+
+        # M3: Optional CLAHE post-denoising (supports off | on | auto)
         clahe_cfg = self.post_cfg.get("clahe", {})
-        clahe_active = (
-            enable_clahe if enable_clahe is not None else bool(clahe_cfg.get("enabled", False))
+        clahe_active, clahe_mode, clahe_reason = self._resolve_clahe_decision(
+            working,
+            clahe_cfg=clahe_cfg,
+            enable_clahe=enable_clahe,
+            override=overrides.get("clahe"),
         )
         if clahe_active:
             u8 = np.clip(np.rint(working * 255.0), 0, 255).astype(np.uint8)
@@ -229,13 +352,22 @@ class AdaptiveNoiseFilterPipeline:
             )
             working = (enhanced_u8.astype(np.float32) / 255.0).clip(0.0, 1.0)
             applied_filters.append("clahe")
+            if intermediates is not None:
+                intermediates["clahe"] = _restore_output_image(
+                    working, orig_dtype, has_singleton
+                )
 
-        # Optional sharpening after denoising (skip on untouched CLEAN images)
+        # Optional sharpening after denoising (skip on untouched CLEAN images unless overridden)
         sharp_cfg = self.post_cfg.get("sharpening", {})
         denoised_or_enhanced = any(
             f not in ("burst_fallback_single_frame",) for f in applied_filters
         )
-        if bool(sharp_cfg.get("enabled", False)) and denoised_or_enhanced:
+        sharp_active = (
+            bool(overrides["sharpening"])
+            if "sharpening" in overrides
+            else (bool(sharp_cfg.get("enabled", False)) and denoised_or_enhanced)
+        )
+        if sharp_active:
             method = str(sharp_cfg.get("method", "unsharp_mask"))
             working = sharpen_image(
                 working,
@@ -245,8 +377,33 @@ class AdaptiveNoiseFilterPipeline:
                 threshold=int(sharp_cfg.get("threshold", 2)),
             )
             applied_filters.append(f"sharpen_{method}")
+            if intermediates is not None:
+                intermediates["sharpened"] = _restore_output_image(
+                    working, orig_dtype, has_singleton
+                )
 
         out_image = _restore_output_image(working, orig_dtype, has_singleton)
+        if intermediates is not None:
+            intermediates["final"] = out_image.copy()
+
+        telemetry: dict[str, Any] | None = None
+        if return_intermediates:
+            telemetry = {
+                "burst_method": burst_method,
+                "noise_stats": {
+                    "mean_brightness": report.mean_brightness,
+                    "contrast_std": report.contrast_std,
+                    "dynamic_range": report.dynamic_range,
+                    "low_light_ratio": report.low_light_ratio,
+                    "saturated_border_ratio": report.saturated_border_ratio,
+                },
+                "clahe_mode": clahe_mode,
+                "clahe_triggered": clahe_active,
+                "clahe_reason": clahe_reason,
+                "illumination_applied": illum_active,
+                "step_overrides": overrides,
+            }
+
         latency_ms = (time.perf_counter() - start_time) * 1000.0
         return PipelineResult(
             image=out_image,
@@ -254,6 +411,9 @@ class AdaptiveNoiseFilterPipeline:
             sigma_estimate=float(sigma),
             applied_filters=applied_filters,
             latency_ms=float(latency_ms),
+            sp_mask=report.sp_mask.copy() if (return_intermediates and report.sp_mask is not None) else None,
+            intermediates=intermediates,
+            telemetry=telemetry,
         )
 
 
@@ -289,6 +449,18 @@ def _build_cli_parser() -> argparse.ArgumentParser:
         help="Enable CLAHE post-processing after denoising",
     )
     parser.add_argument(
+        "--clahe-mode",
+        choices=["off", "on", "auto"],
+        default=None,
+        help="Override postprocessing.clahe.mode",
+    )
+    parser.add_argument(
+        "--illumination",
+        action="store_true",
+        default=None,
+        help="Enable document illumination normalization after denoising",
+    )
+    parser.add_argument(
         "--burst",
         action="store_true",
         help="Treat all images in --input directory as a single burst sequence",
@@ -307,6 +479,13 @@ def main(argv: list[str] | None = None) -> int:
         else AdaptiveNoiseFilterPipeline()
     )
 
+    if args.clahe_mode is not None:
+        pipeline.post_cfg.setdefault("clahe", {})["mode"] = args.clahe_mode
+
+    step_overrides: dict[str, bool] | None = (
+        {"illumination": True} if args.illumination else None
+    )
+
     in_path = Path(args.input)
     out_path = Path(args.output)
 
@@ -316,8 +495,17 @@ def main(argv: list[str] | None = None) -> int:
 
     if in_path.is_file():
         img = _load_image(in_path)
-        res = pipeline.run(img, gaussian_mode=args.gaussian_mode, enable_clahe=args.clahe)
-        target = out_path / in_path.name if out_path.is_dir() or str(args.output).endswith("/") else out_path
+        res = pipeline.run(
+            img,
+            gaussian_mode=args.gaussian_mode,
+            enable_clahe=args.clahe,
+            step_overrides=step_overrides,
+        )
+        target = (
+            out_path / in_path.name
+            if out_path.is_dir() or str(args.output).endswith("/")
+            else out_path
+        )
         target.parent.mkdir(parents=True, exist_ok=True)
         cv2.imwrite(str(target), res.image)
         print(
@@ -335,7 +523,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.burst:
         frames = [_load_image(p) for p in image_files]
-        res = pipeline.run(frames, gaussian_mode=args.gaussian_mode, enable_clahe=args.clahe)
+        res = pipeline.run(
+            frames,
+            gaussian_mode=args.gaussian_mode,
+            enable_clahe=args.clahe,
+            step_overrides=step_overrides,
+        )
         target = out_path / "burst_merged.png" if out_path.suffix == "" else out_path
         target.parent.mkdir(parents=True, exist_ok=True)
         cv2.imwrite(str(target), res.image)
@@ -348,7 +541,12 @@ def main(argv: list[str] | None = None) -> int:
     out_path.mkdir(parents=True, exist_ok=True)
     for img_file in image_files:
         img = _load_image(img_file)
-        res = pipeline.run(img, gaussian_mode=args.gaussian_mode, enable_clahe=args.clahe)
+        res = pipeline.run(
+            img,
+            gaussian_mode=args.gaussian_mode,
+            enable_clahe=args.clahe,
+            step_overrides=step_overrides,
+        )
         target = out_path / img_file.name
         cv2.imwrite(str(target), res.image)
         print(

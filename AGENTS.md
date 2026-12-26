@@ -30,3 +30,18 @@ Mọi agent (chính, subagent, reviewer) khi làm việc trong repository `adapt
     3. Không lọt gói ra ngoài `.venv/`, không hardcode kết quả, không làm suy yếu assertion trong test.
     4. `ruff` và `pytest` chạy thật sau sửa đổi cuối cùng đều pass.
 - Nếu Reviewer Agent kết luận **CHƯA ĐẠT / CẦN SỬA**: Implementer bắt buộc quay lại sửa đúng các điểm bị chỉ ra, chạy lại toàn bộ kiểm chứng và gửi Reviewer Agent duyệt lại. Chỉ khi Reviewer xác nhận **PASS** mới được chốt hoàn thành bước.
+
+## 5. Quy trình Branch, Self-Review, Local CI Parity & Merge Gate
+- **Branch Workflow:** Luôn tạo nhánh riêng (`git checkout -b <branch>`) trước khi sửa code; tuyệt đối cấm sửa trực tiếp trên `main`.
+- **Chiến lược kiểm thử 2 tầng:** Mọi thay đổi bắt buộc có đủ:
+  1. **Unit Test** cho tính năng/thuật toán mới và các edge cases.
+  2. **Integration / Sync Test** đảm bảo tương thích và đồng bộ chéo với toàn bộ tính năng cũ (ví dụ Burst + `return_intermediates`, CLI flags, ma trận ưu tiên cấu hình, `(H, W, 1)` qua pipeline).
+- **Self-Review & Hygiene:** Trước khi gửi duyệt, bắt buộc kiểm tra `git diff --stat` và `git status --short`, dọn sạch file nháp / file untracked ngoài phạm vi nhiệm vụ.
+- **Local CI Parity (ngưỡng cứng 100%):** Bắt buộc chạy thật trong `.venv/` qua `uv run` sau lần chỉnh sửa cuối cùng:
+  1. `uv lock --check`
+  2. Kiểm tra `requirements*.txt` khớp `uv.lock` (nếu có thay đổi dependency)
+  3. `uv run ruff check src/ tests/` (0 lỗi)
+  4. `uv run pytest -v --cov=noise_filter_cv --cov-report=term-missing --cov-fail-under=85` (pass 100%, coverage >= 85%)
+  5. CLI smoke test: `uv run python -m noise_filter_cv.pipeline --help`
+- **Merge Gate:** Chỉ được commit & merge Pull Request vào `main` sau khi **Independent Reviewer Agent** (chạy ở phiên tách biệt) chốt **PASS** và CI trên PR xanh 100%.
+
