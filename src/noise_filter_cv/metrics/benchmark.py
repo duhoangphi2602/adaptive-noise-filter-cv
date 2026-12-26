@@ -42,6 +42,45 @@ _ABLATION_METHOD_ORDER = (
     "adaptive_auto_v020",
 )
 
+_SINGLE_FRAME_COMMON_METHODS = (
+    "no_filter",
+    "single_wiener",
+    "single_bilateral",
+    "single_nlm",
+    "ablation_clahe_before",
+    "ablation_illum_before_denoise",
+    "adaptive_auto_v010",
+    "adaptive_auto_v020",
+)
+
+_BURST_COMPARISON_METHODS = (
+    "no_filter",
+    "adaptive_auto_v010",
+    "adaptive_auto_v020",
+)
+
+_SINGLE_FILTER_OVERRIDES: dict[str, bool] = {
+    "adaptive_median": False,
+    "gaussian": True,
+    "illumination": False,
+    "clahe": False,
+    "sharpening": False,
+}
+
+
+def _doc_language(doc_path: Path) -> str:
+    stem = doc_path.stem
+    if "_en_" in stem:
+        return "en"
+    if "_vi_" in stem:
+        return "vi"
+    return "other"
+
+
+def _mean_or_none(values: list[float | None]) -> float | None:
+    valid = [float(v) for v in values if v is not None]
+    return float(np.mean(valid)) if valid else None
+
 
 def _get_font_path(kind: str = "regular") -> str | None:
     """Resolve a cross-platform DejaVu font bundled with matplotlib."""
@@ -247,11 +286,12 @@ def _render_document_page(
     img = Image.new("RGB", (w, h), bg)
     draw = ImageDraw.Draw(img)
 
-    title_font = _load_pil_font(int(spec.get("title_size", 28)), spec.get("title_kind", "bold"))
-    body_font = _load_pil_font(int(spec.get("body_size", 22)), spec.get("body_kind", "regular"))
+    title_font = _load_pil_font(int(spec.get("title_size", 22)), spec.get("title_kind", "bold"))
+    body_size = int(spec.get("body_size", 17))
+    body_font = _load_pil_font(body_size, spec.get("body_kind", "regular"))
     margin_x = int(spec.get("margin_x", 48))
     y = int(spec.get("margin_y", 40))
-    line_step = int(spec.get("line_step", 42))
+    line_step = int(spec.get("line_step", 32))
     ink = tuple(spec.get("ink", (18, 18, 18)))
     title_color = tuple(spec.get("title_color", ink))
 
@@ -272,8 +312,8 @@ def _render_document_page(
 
     if spec.get("table"):
         table_rows: list[list[str]] = spec["table"]
-        col_widths = spec.get("col_widths", [260, 140, 160, 160])
-        row_h = 44
+        col_widths = spec.get("col_widths", [220, 120, 140, 140])
+        row_h = int(spec.get("row_h", 36))
         tx0 = margin_x
         ty0 = y + 8
         for r_idx, row in enumerate(table_rows):
@@ -282,17 +322,17 @@ def _render_document_page(
             for c_idx, cell in enumerate(row):
                 cw = col_widths[c_idx]
                 draw.rectangle([cx, ry, cx + cw, ry + row_h], outline=(60, 60, 60), width=1)
-                draw.text((cx + 10, ry + 10), cell, font=body_font, fill=ink)
+                draw.text((cx + 10, ry + 8), cell, font=body_font, fill=ink)
                 cx += cw
             gt_lines.append(" ".join(row))
         y = ty0 + len(table_rows) * row_h + 16
 
     if spec.get("stamp"):
         stamp_text = str(spec["stamp"])
-        stamp_font = _load_pil_font(26, "bold")
-        sx, sy = w - 250, h - 130
-        draw.rectangle([sx, sy, sx + 190, sy + 64], outline=(200, 35, 35), width=4)
-        draw.text((sx + 20, sy + 16), stamp_text, font=stamp_font, fill=(200, 35, 35))
+        stamp_font = _load_pil_font(22, "bold")
+        sx, sy = w - 240, h - 120
+        draw.rectangle([sx, sy, sx + 180, sy + 56], outline=(200, 35, 35), width=4)
+        draw.text((sx + 20, sy + 14), stamp_text, font=stamp_font, fill=(200, 35, 35))
         gt_lines.append(stamp_text)
 
     bgr = cv2.cvtColor(np.asarray(img, dtype=np.uint8), cv2.COLOR_RGB2BGR)
@@ -318,6 +358,7 @@ def ensure_sample_document_images(doc_dir: Path) -> list[Path]:
     doc_specs: dict[str, dict[str, Any]] = {
         "doc_en_invoice_01": {
             "title": "INVOICE #2026-0412",
+            "body_size": 17,
             "lines": [
                 "Customer: ACME Robotics Ltd.",
                 "Date: 2026-05-18",
@@ -329,8 +370,8 @@ def ensure_sample_document_images(doc_dir: Path) -> list[Path]:
         },
         "doc_en_report_02": {
             "title": "Adaptive Filtering Notes",
-            "body_size": 20,
-            "line_step": 38,
+            "body_size": 16,
+            "line_step": 30,
             "lines": [
                 "Median filters remove impulse noise while",
                 "preserving sharp document stroke edges.",
@@ -342,8 +383,9 @@ def ensure_sample_document_images(doc_dir: Path) -> list[Path]:
         },
         "doc_en_margins_03": {
             "margin_x": 140,
-            "margin_y": 140,
-            "line_step": 44,
+            "margin_y": 120,
+            "body_size": 17,
+            "line_step": 34,
             "title": "Chapter 4 Summary",
             "lines": [
                 "White borders dominate scanned pages.",
@@ -354,6 +396,9 @@ def ensure_sample_document_images(doc_dir: Path) -> list[Path]:
         },
         "doc_en_table_04": {
             "title": "Sensor Calibration Table",
+            "body_size": 17,
+            "row_h": 36,
+            "col_widths": [220, 120, 140, 140],
             "lines": ["Batch ID: CAL-8841"],
             "table": [
                 ["Metric", "Min", "Mean", "Max"],
@@ -365,6 +410,7 @@ def ensure_sample_document_images(doc_dir: Path) -> list[Path]:
         "doc_en_stamp_05": {
             "title": "OFFICIAL PURCHASE ORDER",
             "title_color": (25, 65, 160),
+            "body_size": 17,
             "lines": [
                 "Order No: PO-99210",
                 "Vendor: Precision Optics Corp",
@@ -378,7 +424,7 @@ def ensure_sample_document_images(doc_dir: Path) -> list[Path]:
         "doc_en_receipt_06": {
             "title": "HARDWARE STORE RECEIPT",
             "body_kind": "mono",
-            "body_size": 21,
+            "body_size": 16,
             "lines": [
                 "SKU-104  LENS CAP     1   $12.50",
                 "SKU-208  TRIPOD ARM   1   $48.00",
@@ -390,6 +436,7 @@ def ensure_sample_document_images(doc_dir: Path) -> list[Path]:
         },
         "doc_vi_invoice_01": {
             "title": "HÓA ĐƠN BÁN LẺ",
+            "body_size": 17,
             "lines": [
                 "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM",
                 "Cửa hàng: Thiết bị Quang học Minh Khang",
@@ -399,7 +446,8 @@ def ensure_sample_document_images(doc_dir: Path) -> list[Path]:
         },
         "doc_vi_note_02": {
             "title": "GHI CHÚ KỸ THUẬT",
-            "body_size": 21,
+            "body_size": 16,
+            "line_step": 30,
             "lines": [
                 "Khử nhiễu tài liệu cần bảo toàn nét chữ",
                 "mảnh và toàn bộ dấu tiếng Việt.",
@@ -463,7 +511,7 @@ def _expected_label_matched(scenario: str, detected: list[NoiseType]) -> bool:
         return NoiseType.BURST in detected
     if scenario.startswith("document_shadow"):
         return NoiseType.GAUSSIAN in detected
-    if scenario.startswith("document_combo"):
+    if scenario.startswith(("document_combo", "document_ocr_stress")):
         return NoiseType.SALT_PEPPER in detected and NoiseType.GAUSSIAN in detected
     return False
 
@@ -602,6 +650,11 @@ def run_benchmark(
     doc_combo_levels = [(0.05, 15.0)] if quick else [(0.03, 10.0), (0.08, 20.0)]
 
     records: dict[tuple[str, str], list[dict[str, float | bool | None]]] = {}
+    lang_docs: dict[str, list[str]] = {"en": [], "vi": []}
+    lang_records: dict[str, dict[tuple[str, str], list[dict[str, float | None]]]] = {
+        "en": {},
+        "vi": {},
+    }
 
     def _record(
         scenario: str,
@@ -612,6 +665,7 @@ def run_benchmark(
         acc: bool | None = None,
         sigma_err: float | None = None,
         ground_truth_text: str | None = None,
+        doc_lang: str | None = None,
     ) -> None:
         cer_val: float | None = None
         wer_val: float | None = None
@@ -635,6 +689,14 @@ def run_benchmark(
                 "ocr_conf": conf_val,
             }
         )
+        if doc_lang in lang_records:
+            lang_records[doc_lang].setdefault(key, []).append(
+                {
+                    "cer": cer_val,
+                    "wer": wer_val,
+                    "ocr_conf": conf_val,
+                }
+            )
 
     # ── Natural image scenarios (v0.1.0 backward compatibility) ──
     for img_path in eval_paths:
@@ -745,6 +807,9 @@ def run_benchmark(
         clean_doc = cv2.imread(str(doc_path), cv2.IMREAD_UNCHANGED)
         if clean_doc is None:
             continue
+        doc_lang = _doc_language(doc_path)
+        if doc_lang in lang_docs:
+            lang_docs[doc_lang].append(doc_path.name)
         gt_path = doc_path.with_suffix(".txt")
         gt_text = gt_path.read_text(encoding="utf-8") if gt_path.is_file() else None
 
@@ -752,10 +817,22 @@ def run_benchmark(
         scen_shadow = "document_shadow_sigma=10"
         shadow_in = add_document_shadow(clean_doc, rng=rng, mode="auto", min_gain=0.35)
         shadow_noisy = add_gaussian_noise(shadow_in, sigma=10.0, rng=rng)
-        _record(scen_shadow, "no_filter", clean_doc, shadow_noisy, 0.0, ground_truth_text=gt_text)
+        _record(
+            scen_shadow,
+            "no_filter",
+            clean_doc,
+            shadow_noisy,
+            0.0,
+            ground_truth_text=gt_text,
+            doc_lang=doc_lang,
+        )
 
         for mode in ("wiener", "bilateral", "nlm"):
-            res_m = pipeline_v020.run(shadow_noisy, gaussian_mode=mode)
+            res_m = pipeline_v020.run(
+                shadow_noisy,
+                gaussian_mode=mode,
+                step_overrides=_SINGLE_FILTER_OVERRIDES,
+            )
             _record(
                 scen_shadow,
                 f"single_{mode}",
@@ -763,6 +840,7 @@ def run_benchmark(
                 res_m.image,
                 res_m.latency_ms,
                 ground_truth_text=gt_text,
+                doc_lang=doc_lang,
             )
 
         clahe_before_img = apply_clahe(shadow_noisy)
@@ -774,6 +852,7 @@ def run_benchmark(
             res_cb.image,
             res_cb.latency_ms,
             ground_truth_text=gt_text,
+            doc_lang=doc_lang,
         )
 
         illum_before_img, illum_before_ms = _run_illum_before_denoise(pipeline_v020, shadow_noisy)
@@ -784,6 +863,7 @@ def run_benchmark(
             illum_before_img,
             illum_before_ms,
             ground_truth_text=gt_text,
+            doc_lang=doc_lang,
         )
 
         res_v010 = pipeline_v010.run(shadow_noisy)
@@ -795,6 +875,7 @@ def run_benchmark(
             res_v010.latency_ms,
             acc=_expected_label_matched(scen_shadow, res_v010.detected_noises),
             ground_truth_text=gt_text,
+            doc_lang=doc_lang,
         )
 
         res_v020 = pipeline_v020.run(shadow_noisy)
@@ -806,6 +887,7 @@ def run_benchmark(
             res_v020.latency_ms,
             acc=_expected_label_matched(scen_shadow, res_v020.detected_noises),
             ground_truth_text=gt_text,
+            doc_lang=doc_lang,
         )
 
         # 6. Document Combo (Shadow + Mixed S&P + Gaussian)
@@ -813,10 +895,22 @@ def run_benchmark(
             scen_combo = f"document_combo_p={p}_sigma={int(sigma)}"
             combo_in = add_document_shadow(clean_doc, rng=rng, mode="auto", min_gain=0.40)
             combo_noisy = add_mixed_noise(combo_in, sp_ratio=p, sigma=sigma, rng=rng)
-            _record(scen_combo, "no_filter", clean_doc, combo_noisy, 0.0, ground_truth_text=gt_text)
+            _record(
+                scen_combo,
+                "no_filter",
+                clean_doc,
+                combo_noisy,
+                0.0,
+                ground_truth_text=gt_text,
+                doc_lang=doc_lang,
+            )
 
             for mode in ("wiener", "bilateral", "nlm"):
-                res_m = pipeline_v020.run(combo_noisy, gaussian_mode=mode)
+                res_m = pipeline_v020.run(
+                    combo_noisy,
+                    gaussian_mode=mode,
+                    step_overrides=_SINGLE_FILTER_OVERRIDES,
+                )
                 _record(
                     scen_combo,
                     f"single_{mode}",
@@ -824,6 +918,7 @@ def run_benchmark(
                     res_m.image,
                     res_m.latency_ms,
                     ground_truth_text=gt_text,
+                    doc_lang=doc_lang,
                 )
 
             clahe_before_combo = apply_clahe(combo_noisy)
@@ -835,6 +930,7 @@ def run_benchmark(
                 res_cb_combo.image,
                 res_cb_combo.latency_ms,
                 ground_truth_text=gt_text,
+                doc_lang=doc_lang,
             )
 
             rev_img, rev_ms = _run_reverse_mixed(
@@ -847,6 +943,7 @@ def run_benchmark(
                 rev_img,
                 rev_ms,
                 ground_truth_text=gt_text,
+                doc_lang=doc_lang,
             )
 
             illum_before_img, illum_before_ms = _run_illum_before_denoise(
@@ -859,6 +956,7 @@ def run_benchmark(
                 illum_before_img,
                 illum_before_ms,
                 ground_truth_text=gt_text,
+                doc_lang=doc_lang,
             )
 
             res_v010 = pipeline_v010.run(combo_noisy)
@@ -870,6 +968,7 @@ def run_benchmark(
                 res_v010.latency_ms,
                 acc=_expected_label_matched(scen_combo, res_v010.detected_noises),
                 ground_truth_text=gt_text,
+                doc_lang=doc_lang,
             )
 
             res_v020 = pipeline_v020.run(combo_noisy)
@@ -881,9 +980,100 @@ def run_benchmark(
                 res_v020.latency_ms,
                 acc=_expected_label_matched(scen_combo, res_v020.detected_noises),
                 ground_truth_text=gt_text,
+                doc_lang=doc_lang,
             )
 
-        # 7. Document Burst (low light 0.65 + hand shake +-4px / +-1.5deg + Gaussian sigma=20)
+        # 7. Document OCR Stress (Severe Shadow min_gain=0.22 + Mixed S&P p=0.15 + Gaussian sigma=25)
+        scen_stress = "document_ocr_stress_p=0.15_sigma=25"
+        stress_in = add_document_shadow(clean_doc, rng=rng, mode="auto", min_gain=0.22)
+        stress_noisy = add_mixed_noise(stress_in, sp_ratio=0.15, sigma=25.0, rng=rng)
+        _record(
+            scen_stress,
+            "no_filter",
+            clean_doc,
+            stress_noisy,
+            0.0,
+            ground_truth_text=gt_text,
+            doc_lang=doc_lang,
+        )
+
+        for mode in ("wiener", "bilateral", "nlm"):
+            res_m = pipeline_v020.run(
+                stress_noisy,
+                gaussian_mode=mode,
+                step_overrides=_SINGLE_FILTER_OVERRIDES,
+            )
+            _record(
+                scen_stress,
+                f"single_{mode}",
+                clean_doc,
+                res_m.image,
+                res_m.latency_ms,
+                ground_truth_text=gt_text,
+                doc_lang=doc_lang,
+            )
+
+        clahe_before_stress = apply_clahe(stress_noisy)
+        res_cb_stress = pipeline_v020.run(clahe_before_stress, enable_clahe=False)
+        _record(
+            scen_stress,
+            "ablation_clahe_before",
+            clean_doc,
+            res_cb_stress.image,
+            res_cb_stress.latency_ms,
+            ground_truth_text=gt_text,
+            doc_lang=doc_lang,
+        )
+
+        rev_stress_img, rev_stress_ms = _run_reverse_mixed(
+            pipeline_v020, stress_noisy, apply_post_stages=True
+        )
+        _record(
+            scen_stress,
+            "ablation_reverse_gaussian_first",
+            clean_doc,
+            rev_stress_img,
+            rev_stress_ms,
+            ground_truth_text=gt_text,
+            doc_lang=doc_lang,
+        )
+
+        illum_stress_img, illum_stress_ms = _run_illum_before_denoise(pipeline_v020, stress_noisy)
+        _record(
+            scen_stress,
+            "ablation_illum_before_denoise",
+            clean_doc,
+            illum_stress_img,
+            illum_stress_ms,
+            ground_truth_text=gt_text,
+            doc_lang=doc_lang,
+        )
+
+        res_v010_s = pipeline_v010.run(stress_noisy)
+        _record(
+            scen_stress,
+            "adaptive_auto_v010",
+            clean_doc,
+            res_v010_s.image,
+            res_v010_s.latency_ms,
+            acc=_expected_label_matched(scen_stress, res_v010_s.detected_noises),
+            ground_truth_text=gt_text,
+            doc_lang=doc_lang,
+        )
+
+        res_v020_s = pipeline_v020.run(stress_noisy)
+        _record(
+            scen_stress,
+            "adaptive_auto_v020",
+            clean_doc,
+            res_v020_s.image,
+            res_v020_s.latency_ms,
+            acc=_expected_label_matched(scen_stress, res_v020_s.detected_noises),
+            ground_truth_text=gt_text,
+            doc_lang=doc_lang,
+        )
+
+        # 8. Document Burst (low light 0.65 + hand shake +-4px / +-1.5deg + Gaussian sigma=20)
         for n_frames in burst_counts:
             scen_db = f"document_burst_n={n_frames}_sigma=20"
             frames = generate_burst_sequence(
@@ -895,7 +1085,15 @@ def run_benchmark(
                 max_angle_deg=1.5,
                 brightness_scale=0.65,
             )
-            _record(scen_db, "no_filter", clean_doc, frames[0], 0.0, ground_truth_text=gt_text)
+            _record(
+                scen_db,
+                "no_filter",
+                clean_doc,
+                frames[0],
+                0.0,
+                ground_truth_text=gt_text,
+                doc_lang=doc_lang,
+            )
 
             res_v010_b = pipeline_v010.run(frames)
             _record(
@@ -906,6 +1104,7 @@ def run_benchmark(
                 res_v010_b.latency_ms,
                 acc=_expected_label_matched(scen_db, res_v010_b.detected_noises),
                 ground_truth_text=gt_text,
+                doc_lang=doc_lang,
             )
 
             res_v020_b = pipeline_v020.run(frames)
@@ -917,6 +1116,7 @@ def run_benchmark(
                 res_v020_b.latency_ms,
                 acc=_expected_label_matched(scen_db, res_v020_b.detected_noises),
                 ground_truth_text=gt_text,
+                doc_lang=doc_lang,
             )
 
     entries: list[BenchmarkEntry] = []
@@ -942,6 +1142,45 @@ def run_benchmark(
             )
         )
 
+    ocr_by_language: dict[str, dict[str, Any]] = {}
+    for lang_key in ("en", "vi"):
+        l_recs = lang_records[lang_key]
+        lang_results: list[dict[str, Any]] = []
+        by_method_rows: dict[str, list[dict[str, float | None]]] = {}
+        for (scenario, method), rows in l_recs.items():
+            lang_results.append(
+                {
+                    "scenario": scenario,
+                    "method": method,
+                    "count": len(rows),
+                    "mean_cer": _mean_or_none([r["cer"] for r in rows]),
+                    "mean_wer": _mean_or_none([r["wer"] for r in rows]),
+                    "mean_ocr_confidence": _mean_or_none([r["ocr_conf"] for r in rows]),
+                }
+            )
+            by_method_rows.setdefault(method, []).extend(rows)
+
+        ordered_methods = [m for m in _ABLATION_METHOD_ORDER if m in by_method_rows]
+        for m in by_method_rows:
+            if m not in ordered_methods:
+                ordered_methods.append(m)
+
+        summary_by_method: dict[str, dict[str, Any]] = {}
+        for m in ordered_methods:
+            m_rows = by_method_rows[m]
+            summary_by_method[m] = {
+                "count": len(m_rows),
+                "mean_cer": _mean_or_none([r["cer"] for r in m_rows]),
+                "mean_wer": _mean_or_none([r["wer"] for r in m_rows]),
+                "mean_ocr_confidence": _mean_or_none([r["ocr_conf"] for r in m_rows]),
+            }
+
+        ocr_by_language[lang_key] = {
+            "documents": lang_docs[lang_key],
+            "summary_by_method": summary_by_method,
+            "results": lang_results,
+        }
+
     output_dir.mkdir(parents=True, exist_ok=True)
     report: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
@@ -950,6 +1189,7 @@ def run_benchmark(
         "ocr_engine": ocr_engine_label,
         "eval_images": [p.name for p in eval_paths],
         "eval_document_images": [p.name for p in eval_doc_paths],
+        "ocr_by_language": ocr_by_language,
         "results": [asdict(e) for e in entries],
     }
 
@@ -969,28 +1209,145 @@ def run_benchmark(
             f"{', '.join(p.name for p in eval_doc_paths)}"
         ),
         "",
-        "## Ablation Study Summary (Document Scenarios)",
+        "## Summary 1 — Single-Frame Document Ablation",
         "",
         "| Method | Scenarios | PSNR (dB) | SSIM | Latency (ms) | CER ↓ | WER ↓ | OCR Conf ↑ |",
         "|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
-    doc_entries = [e for e in entries if e.scenario.startswith("document_")]
-    for method in _ABLATION_METHOD_ORDER:
-        m_rows = [e for e in doc_entries if e.method == method]
+    single_frame_doc_entries = [
+        e
+        for e in entries
+        if e.scenario.startswith("document_") and not e.scenario.startswith("document_burst_")
+    ]
+    method_scenario_sets = [
+        {e.scenario for e in single_frame_doc_entries if e.method == m}
+        for m in _SINGLE_FRAME_COMMON_METHODS
+    ]
+    non_empty_sets = [s for s in method_scenario_sets if s]
+    common_sf_scenarios = set.intersection(*non_empty_sets) if non_empty_sets else set()
+
+    for method in _SINGLE_FRAME_COMMON_METHODS:
+        m_rows = [
+            e
+            for e in single_frame_doc_entries
+            if e.method == method and e.scenario in common_sf_scenarios
+        ]
         if not m_rows:
             continue
         m_psnr = float(np.mean([e.mean_psnr_db for e in m_rows]))
         m_ssim = float(np.mean([e.mean_ssim for e in m_rows]))
         m_lat = float(np.mean([e.mean_latency_ms for e in m_rows]))
-        m_cers = [e.mean_cer for e in m_rows if e.mean_cer is not None]
-        m_wers = [e.mean_wer for e in m_rows if e.mean_wer is not None]
-        m_confs = [e.mean_ocr_confidence for e in m_rows if e.mean_ocr_confidence is not None]
+        m_cer = _mean_or_none([e.mean_cer for e in m_rows])
+        m_wer = _mean_or_none([e.mean_wer for e in m_rows])
+        m_conf = _mean_or_none([e.mean_ocr_confidence for e in m_rows])
         md_lines.append(
             f"| `{method}` | {len(m_rows)} | {m_psnr:.2f} | {m_ssim:.4f} | {m_lat:.1f} | "
-            f"{_format_opt_float(float(np.mean(m_cers)) if m_cers else None)} | "
-            f"{_format_opt_float(float(np.mean(m_wers)) if m_wers else None)} | "
-            f"{_format_opt_float(float(np.mean(m_confs)) if m_confs else None)} |"
+            f"{_format_opt_float(m_cer)} | "
+            f"{_format_opt_float(m_wer)} | "
+            f"{_format_opt_float(m_conf)} |"
         )
+
+    rev_rows = [
+        e for e in single_frame_doc_entries if e.method == "ablation_reverse_gaussian_first"
+    ]
+    if rev_rows:
+        rev_scenarios = {e.scenario for e in rev_rows}
+        v020_mixed_rows = [
+            e
+            for e in single_frame_doc_entries
+            if e.method == "adaptive_auto_v020" and e.scenario in rev_scenarios
+        ]
+        rev_psnr = float(np.mean([e.mean_psnr_db for e in rev_rows]))
+        rev_ssim = float(np.mean([e.mean_ssim for e in rev_rows]))
+        rev_lat = float(np.mean([e.mean_latency_ms for e in rev_rows]))
+        rev_cer = _format_opt_float(_mean_or_none([e.mean_cer for e in rev_rows]))
+        rev_wer = _format_opt_float(_mean_or_none([e.mean_wer for e in rev_rows]))
+        rev_conf = _format_opt_float(_mean_or_none([e.mean_ocr_confidence for e in rev_rows]))
+        v020_psnr = float(np.mean([e.mean_psnr_db for e in v020_mixed_rows]))
+        v020_ssim = float(np.mean([e.mean_ssim for e in v020_mixed_rows]))
+        v020_cer = _format_opt_float(_mean_or_none([e.mean_cer for e in v020_mixed_rows]))
+        v020_wer = _format_opt_float(_mean_or_none([e.mean_wer for e in v020_mixed_rows]))
+        v020_conf = _format_opt_float(_mean_or_none([e.mean_ocr_confidence for e in v020_mixed_rows]))
+        md_lines.extend(
+            [
+                "",
+                (
+                    f"> **Note (`ablation_reverse_gaussian_first`):** Evaluated only on the "
+                    f"{len(rev_rows)} mixed-noise single-frame document scenarios "
+                    f"(`document_combo_*`, `document_ocr_stress_*`) rather than "
+                    f"`document_shadow_*`, so it is excluded from the {len(common_sf_scenarios)}-"
+                    f"scenario common table above. Mixed-only mean: PSNR={rev_psnr:.2f} dB, "
+                    f"SSIM={rev_ssim:.4f}, Latency={rev_lat:.1f} ms, CER={rev_cer}, "
+                    f"WER={rev_wer}, OCR Conf={rev_conf} (vs `adaptive_auto_v020` on the same "
+                    f"{len(rev_rows)} scenarios: PSNR={v020_psnr:.2f} dB, SSIM={v020_ssim:.4f}, "
+                    f"CER={v020_cer}, WER={v020_wer}, OCR Conf={v020_conf}; see Full Results Table)."
+                ),
+            ]
+        )
+
+    md_lines.extend(
+        [
+            "",
+            "## Summary 2 — Document Burst Comparison",
+            "",
+            "| Method | Scenarios | PSNR (dB) | SSIM | Latency (ms) | CER ↓ | WER ↓ | OCR Conf ↑ |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|",
+        ]
+    )
+    burst_doc_entries = [e for e in entries if e.scenario.startswith("document_burst_")]
+    for method in _BURST_COMPARISON_METHODS:
+        m_rows = [e for e in burst_doc_entries if e.method == method]
+        if not m_rows:
+            continue
+        m_psnr = float(np.mean([e.mean_psnr_db for e in m_rows]))
+        m_ssim = float(np.mean([e.mean_ssim for e in m_rows]))
+        m_lat = float(np.mean([e.mean_latency_ms for e in m_rows]))
+        m_cer = _mean_or_none([e.mean_cer for e in m_rows])
+        m_wer = _mean_or_none([e.mean_wer for e in m_rows])
+        m_conf = _mean_or_none([e.mean_ocr_confidence for e in m_rows])
+        md_lines.append(
+            f"| `{method}` | {len(m_rows)} | {m_psnr:.2f} | {m_ssim:.4f} | {m_lat:.1f} | "
+            f"{_format_opt_float(m_cer)} | "
+            f"{_format_opt_float(m_wer)} | "
+            f"{_format_opt_float(m_conf)} |"
+        )
+
+    md_lines.extend(
+        [
+            "",
+            "## OCR Language Breakdown (EN vs VI)",
+            "",
+            (
+                "> **Limitation Note (`PP-OCRv4 ch` on Vietnamese):** Default "
+                "`rapidocr-onnxruntime` uses the `PP-OCRv4 ch` (Chinese/English) recognition model. "
+                "It reads English Latin text and digits accurately (`EN`), but lacks Vietnamese "
+                "diacritic/tone-mark training and frequently drops or misclassifies Vietnamese "
+                "diacritics (`VI`), causing elevated baseline CER/WER on Vietnamese documents "
+                "independent of image denoising quality."
+            ),
+        ]
+    )
+    for lang_key, lang_title in (("en", "English Documents (EN)"), ("vi", "Vietnamese Documents (VI)")):
+        lang_section = ocr_by_language[lang_key]
+        docs_str = ", ".join(lang_section["documents"]) if lang_section["documents"] else "none"
+        md_lines.extend(
+            [
+                "",
+                f"### {lang_title}",
+                "",
+                f"- **Documents ({len(lang_section['documents'])}):** {docs_str}",
+                "",
+                "| Method | Evaluations | CER ↓ | WER ↓ | OCR Conf ↑ |",
+                "|---|---:|---:|---:|---:|",
+            ]
+        )
+        for method, stats in lang_section["summary_by_method"].items():
+            md_lines.append(
+                f"| `{method}` | {stats['count']} | "
+                f"{_format_opt_float(stats['mean_cer'])} | "
+                f"{_format_opt_float(stats['mean_wer'])} | "
+                f"{_format_opt_float(stats['mean_ocr_confidence'])} |"
+            )
 
     md_lines.extend(
         [

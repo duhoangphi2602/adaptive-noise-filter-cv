@@ -9,11 +9,12 @@ Tài liệu này quy định chuẩn mực tạo dữ liệu kiểm thử, chỉ
 ### 1.1. Ảnh gốc sạch (`data/raw/`)
 - **Ảnh tự nhiên (v0.1.0):** `camera_gray.png`, `astronaut_bgr.png`, `chelsea_bgr.png`, `coffee_bgr.png` (sinh từ `skimage.data` khi thư mục trống).
 - **Ảnh tài liệu kèm Ground-Truth (`data/raw/documents/` — mới ở v0.2.0):**
+  - 8 trang tài liệu tổng hợp tái lập (`6` EN + `2` VI), render ở kích thước chữ nội dung thực tế **`16–18px`** (`ensure_sample_document_images`).
   - Mỗi ảnh tài liệu `<stem>.png` bắt buộc đi kèm file văn bản `<stem>.txt` chứa ground-truth text (UTF-8, có dấu tiếng Việt / ký tự hóa đơn nếu là tài liệu tiếng Việt).
   - Đa dạng kịch bản: văn bản in font mảnh có dấu, hóa đơn/bảng số liệu, trang sách nhiều lề trắng, ảnh tài liệu màu có con dấu/logo.
 
 ### 1.2. Các kịch bản suy biến (`data/synthetic/`, cố định `seed`)
-Sinh từ `data/raw/` bằng `np.random.default_rng(seed)` theo **7 nhóm kịch bản**:
+Sinh từ `data/raw/` bằng `np.random.default_rng(seed)` theo **8 nhóm kịch bản**:
 
 1. **Salt & Pepper:** Tỉ lệ nhiễu $p \in \{0.02, 0.05, 0.15, 0.30\}$.
 2. **Gaussian:** Độ lệch chuẩn $\sigma \in \{5, 10, 20, 35, 50\}$ (thang `0–255`).
@@ -24,6 +25,7 @@ Sinh từ `data/raw/` bằng `np.random.default_rng(seed)` theo **7 nhóm kịch
    kèm nhiễu Gaussian nhẹ ($\sigma = 10$).
 6. **Document Combo (Shadow + Mixed — mới):** Bóng đổ $S(x, y) \in [0.40, 1.0]$ + S&P ($p \in \{0.03, 0.08\}$) + Gaussian ($\sigma \in \{10, 20\}$).
 7. **Document Burst (M4 — mới):** Chuỗi $N \in \{3, 5, 7\}$ frame tài liệu thiếu sáng (nhân `0.65`) có rung tay nhỏ (`±4 px`, `±1.5°`) + nhiễu Gaussian độc lập ($\sigma = 20$).
+8. **Document OCR Stress (`document_ocr_stress_p=0.15_sigma=25` — mới):** Bóng đổ nặng (`min_gain=0.22`) kết hợp nhiễu hỗn hợp nặng $p = 0.15$, $\sigma = 25$ để kiểm tra độ bền OCR trên font `16–18px`.
 
 ---
 
@@ -50,9 +52,9 @@ Mỗi báo cáo benchmark v0.2.0 phải đối chiếu ít nhất các cấu hì
 | Method ID | Mô tả cấu hình | PSNR (dB) | SSIM | Latency (ms) | CER ↓ | WER ↓ | OCR Conf ↑ |
 |---|---|---:|---:|---:|---:|---:|---:|
 | `no_filter` | Ảnh suy biến gốc (baseline) | _từ run_ | _từ run_ | 0.0 | _từ run_ | _từ run_ | _từ run_ |
-| `single_wiener` | Ép chạy cố định Wiener | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ |
-| `single_bilateral` | Ép chạy cố định Bilateral | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ |
-| `single_nlm` | Ép chạy cố định NLM | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ |
+| `single_wiener` | Ép chạy cô lập Wiener (tắt M1 AMF, M2 illumination, M3 CLAHE & sharpening) | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ |
+| `single_bilateral` | Ép chạy cô lập Bilateral (tắt M1 AMF, M2 illumination, M3 CLAHE & sharpening) | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ |
+| `single_nlm` | Ép chạy cô lập NLM (tắt M1 AMF, M2 illumination, M3 CLAHE & sharpening) | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ |
 | `ablation_reverse_gaussian_first` | Mixed: Gaussian **trước** Adaptive Median | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ |
 | `ablation_clahe_before` | CLAHE **trước** khử nhiễu | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ |
 | `ablation_illum_before_denoise` | M2 khử bóng nền **trước** khử nhiễu | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ |
@@ -60,6 +62,12 @@ Mỗi báo cáo benchmark v0.2.0 phải đối chiếu ít nhất các cấu hì
 | `adaptive_auto_v020` | Pipeline đầy đủ v0.2.0 (`M1` + S&P→Gaussian + `M2` + `M3 auto-CLAHE` + sharpening) | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ | _từ run_ |
 
 *(Không điền số giả trước khi chạy thực tế. Cột định lượng chỉ được điền từ output `data/outputs/benchmark_report.json` của Phase 2.)*
+
+### 3.1. Tách bảng Tổng hợp Ablation & Thống kê Ngôn ngữ (`benchmark_report.md` & `benchmark_report.json`)
+- **Summary 1 — Single-Frame Document Ablation:** Tính trung bình công bằng trên giao điểm các kịch bản single-frame chung (`document_shadow_*`, `document_combo_*`, `document_ocr_stress_*`, loại trừ `document_burst_*`). Riêng `ablation_reverse_gaussian_first` (chỉ áp dụng cho kịch bản nhiễu hỗn hợp) được ghi chú riêng theo số kịch bản hỗn hợp để không làm sai lệch số đếm so sánh.
+- **Summary 2 — Document Burst Comparison:** Chỉ tính trên các kịch bản `document_burst_*`, so sánh trực tiếp `no_filter`, `adaptive_auto_v010`, và `adaptive_auto_v020`.
+- **OCR Language Breakdown (`ocr_by_language` — EN vs VI):** Tách riêng kết quả OCR theo ngôn ngữ tài liệu (`"en"` và `"vi"`) trong `benchmark_report.json` (`documents`, `summary_by_method`, `results`) và mục `## OCR Language Breakdown (EN vs VI)` trong `benchmark_report.md`.
+- **Giới hạn mô hình OCR mặc định (`PP-OCRv4 ch`):** Gói `rapidocr-onnxruntime` mặc định dùng mô hình nhận dạng `PP-OCRv4 ch` (Trung/Anh), đọc tốt chữ Latin và số tiếng Anh (`EN`) nhưng thiếu tập huấn luyện dấu thanh và dấu nguyên âm tiếng Việt (`VI`), dẫn đến rơi/nhầm dấu tiếng Việt kể cả trên ảnh sạch hoặc đã khử nhiễu tốt.
 
 ---
 
