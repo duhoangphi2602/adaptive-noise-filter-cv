@@ -96,9 +96,9 @@ uv run streamlit run app/main.py
 1. **Nguồn báo cáo:**
    - Tự động đọc `data/outputs/benchmark_report.json` (nếu tồn tại) hoặc cho phép người dùng upload một file `*.json` tuân thủ schema mục 4.1.
 2. **Bộ lọc & Biểu đồ Plotly:**
-   - Lọc theo nhóm kịch bản (`all`, `salt_pepper`, `gaussian`, `mixed`, `shadow`, `burst`).
+   - Lọc theo nhóm kịch bản (`all`, `salt_pepper`, `gaussian`, `mixed`, `shadow` — gồm `document_shadow`, `document_combo`, `document_ocr_stress` — và `burst`).
    - Chọn chỉ số biểu đồ cột nhóm theo `method`: `mean_psnr_db`, `mean_ssim`, `mean_latency_ms`, `mean_cer`, `mean_wer`, `mean_ocr_confidence`.
-   - Hiển thị `seed`, `schema_version`, danh sách `eval_images` và bảng dữ liệu chi tiết có thể sắp xếp (`st.dataframe`).
+   - Hiển thị `seed`, `schema_version`, danh sách `eval_images` + `eval_document_images`, bảng tách ngôn ngữ `ocr_by_language` (EN vs VI) và bảng dữ liệu chi tiết có thể sắp xếp (`st.dataframe`).
 
 ---
 
@@ -111,13 +111,53 @@ uv run streamlit run app/main.py
   "schema_version": "0.2.0",
   "seed": 42,
   "quick": false,
-  "ocr_engine": "rapidocr-onnxruntime==1.3.x",
-  "eval_images": ["doc_invoice_01.png", "doc_note_vi_02.png"],
+  "ocr_engine": "rapidocr-onnxruntime==1.4.x",
+  "eval_images": ["chelsea_bgr.png", "coffee_bgr.png"],
+  "eval_document_images": [
+    "doc_en_stamp_05.png",
+    "doc_en_table_04.png",
+    "doc_vi_invoice_01.png",
+    "doc_vi_note_02.png"
+  ],
+  "ocr_by_language": {
+    "en": {
+      "documents": ["doc_en_stamp_05.png", "doc_en_table_04.png"],
+      "summary_by_method": {
+        "no_filter": {
+          "count": 7,
+          "mean_cer": 0.0,
+          "mean_wer": 0.0,
+          "mean_ocr_confidence": 0.0
+        },
+        "adaptive_auto_v020": {
+          "count": 7,
+          "mean_cer": 0.0,
+          "mean_wer": 0.0,
+          "mean_ocr_confidence": 0.0
+        }
+      },
+      "results": [
+        {
+          "scenario": "document_ocr_stress_p=0.15_sigma=25",
+          "method": "adaptive_auto_v020",
+          "count": 2,
+          "mean_cer": 0.0,
+          "mean_wer": 0.0,
+          "mean_ocr_confidence": 0.0
+        }
+      ]
+    },
+    "vi": {
+      "documents": ["doc_vi_invoice_01.png", "doc_vi_note_02.png"],
+      "summary_by_method": {},
+      "results": []
+    }
+  },
   "results": [
     {
       "scenario": "document_shadow_sigma=10",
       "method": "adaptive_auto_v020",
-      "count": 2,
+      "count": 4,
       "mean_psnr_db": 0.0,
       "mean_ssim": 0.0,
       "mean_latency_ms": 0.0,
@@ -130,7 +170,7 @@ uv run streamlit run app/main.py
   ]
 }
 ```
-*(Ghi chú: Giá trị số trong ví dụ JSON trên là placeholder minh họa kiểu dữ liệu; số liệu thực tế chỉ được sinh từ Phase 2. Các trường `mean_cer`, `mean_wer`, `mean_ocr_confidence`, `classification_accuracy`, `sigma_mae` có thể là `null` nếu kịch bản không áp dụng hoặc chưa bật `--with-ocr`.)*
+*(Ghi chú: Giá trị số trong ví dụ JSON trên là placeholder minh họa kiểu dữ liệu; số liệu thực tế chỉ được sinh từ chạy benchmark Phase 2. Các trường `mean_cer`, `mean_wer`, `mean_ocr_confidence`, `classification_accuracy`, `sigma_mae` có thể là `null` nếu kịch bản không áp dụng hoặc chưa bật `--with-ocr`; cấu trúc `ocr_by_language` (`"en"`, `"vi"`) luôn được giữ nguyên kể cả khi `with_ocr=False`.)*
 
 ### 4.2. Token Diff OCR (`diff_ocr_texts`)
 
