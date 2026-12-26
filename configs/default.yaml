@@ -3,19 +3,40 @@
 classifier:
   # Salt & Pepper detection thresholds
   salt_pepper:
-    extreme_low: 5          # Pixel values <= 5 considered candidate salt
-    extreme_high: 250       # Pixel values >= 250 considered candidate pepper
-    median_diff_threshold: 40  # Minimum deviation from local median
-    min_noise_ratio: 0.005  # Minimum ratio of corrupted pixels to classify as S&P
+    extreme_low: 5             # Pixel values <= 5 considered candidate pepper
+    extreme_high: 250          # Pixel values >= 250 considered candidate salt
+    median_diff_threshold: 40  # Minimum deviation from local 3x3 median
+    min_noise_ratio: 0.005     # Minimum ratio of corrupted pixels to classify as S&P
+    # Document-safe stroke guard (v0.2.0 M1)
+    stroke_guard_enabled: true
+    stroke_tol: 20.0
+    max_same_neighbors: 2
+    max_sp_area: 3
+    opposite_density_bypass: 0.02
+    same_density_bypass: 0.015
 
   # Gaussian noise estimation (Wavelet / Laplacian MAD)
   gaussian:
-    min_sigma: 4.0          # Minimum estimated sigma to trigger Gaussian filtering
-    patch_size: 16          # Size of patches for flat-region variance estimation
+    min_sigma: 4.0             # Minimum estimated sigma to trigger Gaussian filtering
+    patch_size: 16             # Size of patches for flat-region variance estimation
+    # Saturated border patch filtering (v0.2.0 M1)
+    sat_low: 2.0
+    sat_high: 253.0
+    max_saturated_ratio: 0.85
 
   # Burst detection
   burst:
-    min_frames: 3           # Minimum consecutive frames required for burst mode
+    min_frames: 3              # Minimum consecutive frames required for burst mode
+
+preprocessing:
+  # Document illumination normalization (v0.2.0 M2 — runs AFTER denoising, BEFORE CLAHE/sharpening)
+  illumination:
+    enabled: false
+    method: "morphology_divide"  # morphology_divide | gaussian_divide
+    kernel_size: null            # null = auto odd kernel based on min(H, W)
+    gaussian_sigma: 35.0
+    target_bg: 0.92
+    eps: 0.001
 
 filters:
   adaptive_median:
@@ -42,18 +63,23 @@ filters:
     fallback_method: "phase_correlation"  # phase_correlation | template_matching
 
   gaussian_router:
-    mode: "auto"            # auto | wiener | bilateral | nlm
+    mode: "auto"               # auto | wiener | bilateral | nlm
     nlm_sigma_threshold: 12.0
 
 postprocessing:
   clahe:
-    enabled: false          # Bật thủ công hoặc tự động khi ảnh thiếu sáng sau denoise
+    enabled: false             # Kept for v0.1.0 backward compatibility
+    mode: "off"                # off | on | auto
     clip_limit: 2.0
     tile_grid_size: [8, 8]
+    auto_brightness_threshold: 110.0
+    auto_contrast_threshold: 35.0
+    auto_p99_p1_threshold: 120.0
+    auto_low_light_ratio: 0.35
 
   sharpening:
     enabled: true
-    method: "unsharp_mask"  # unsharp_mask or laplacian
+    method: "unsharp_mask"     # unsharp_mask or laplacian
     amount: 1.2
     radius: 1.0
     threshold: 2

@@ -26,6 +26,13 @@ class NoiseReport:
     sigma_estimate: float
     salt_pepper_ratio: float
     is_clean: bool
+    # v0.2.0 M1 extensions (defaults preserve v0.1.0 backward compatibility)
+    sp_mask: np.ndarray | None = None
+    mean_brightness: float = 0.0
+    contrast_std: float = 0.0
+    dynamic_range: float = 0.0
+    low_light_ratio: float = 0.0
+    saturated_border_ratio: float = 0.0
 
 
 def _to_gray_255(image: np.ndarray) -> np.ndarray:
@@ -67,28 +74,83 @@ def _haar_hh1_mad(gray_255: np.ndarray) -> float:
     return mad / 0.6745
 
 
-def _flat_patch_sigma(gray_255: np.ndarray, patch_size: int) -> float | None:
-    """Estimate noise std from the flattest patches using local variance."""
+def _flat_patch_sigma_with_ratio(
+    gray_255: np.ndarray,
+    patch_size: int,
+    sat_low: float = 2.0,
+    sat_high: float = 253.0,
+    max_saturated_ratio: float = 0.85,
+) -> tuple[float | None, float]:
+    """Estimate noise std from flat non-saturated patches and report discarded border ratio."""
     h, w = gray_255.shape
     ps = min(patch_size, h, w)
     if ps < 4:
-        return None
+        return None, 0.0
 
-    # Compute local standard deviations over non-overlapping patches
+    total_patches = 0
+    discarded_patches = 0
     stds: list[float] = []
     for y in range(0, h - ps + 1, ps):
         for x in range(0, w - ps + 1, ps):
             patch = gray_255[y : y + ps, x : x + ps]
+            total_patches += 1
+            sat_ratio = float(np.mean((patch <= sat_low) | (patch >= sat_high)))
+            if sat_ratio >= max_saturated_ratio:
+                discarded_patches += 1
+                continue
             stds.append(float(np.std(patch)))
 
+    saturated_border_ratio = float(discarded_patches) / float(max(1, total_patches))
     if not stds:
-        return None
-    # Use the 10th percentile (flattest patches) to avoid texture/edges inflating sigma
-    return float(np.percentile(stds, 10))
+        return None, saturated_border_ratio
+    # Use the 10th percentile (flattest valid patches) to avoid texture/edges inflating sigma
+    return float(np.percentile(stds, 10)), saturated_border_ratio
+
+
+def _flat_patch_sigma(
+    gray_255: np.ndarray,
+    patch_size: int,
+    sat_low: float = 2.0,
+    sat_high: float = 253.0,
+    max_saturated_ratio: float = 0.85,
+) -> float | None:
+    """Estimate noise std from the flattest non-saturated patches using local variance."""
+    sigma, _ = _flat_patch_sigma_with_ratio(
+        gray_255,
+        patch_size=patch_size,
+        sat_low=sat_low,
+        sat_high=sat_high,
+        max_saturated_ratio=max_saturated_ratio,
+    )
+    return sigma
+
+
+def _connected_component_areas(mask: np.ndarray) -> np.ndarray:
+    """Return an array matching mask.shape containing 8-connected component area per pixel."""
+    if not np.any(mask):
+        return np.zeros(mask.shape, dtype=np.int32)
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(
+        mask.astype(np.uint8),
+        connectivity=8,
+    )
+    areas = stats[:, cv2.CC_STAT_AREA].astype(np.int32)
+    areas[0] = 0
+    return areas[labels]
+
+
+def _count_8_neighbors(binary_mask: np.ndarray) -> np.ndarray:
+    """Count True values in the 8-neighborhood (excluding center) for each pixel."""
+    kernel = np.array([[1, 1, 1], [1, 0, 1], [1, 1, 1]], dtype=np.float32)
+    return cv2.filter2D(
+        binary_mask.astype(np.float32),
+        ddepth=cv2.CV_32F,
+        kernel=kernel,
+        borderType=cv2.BORDER_CONSTANT,
+    )
 
 
 class NoiseClassifier:
-    """Multi-label noise detector for Salt & Pepper and Gaussian noise."""
+    """Multi-label noise detector for Salt & Pepper and Gaussian noise (document-safe)."""
 
     def __init__(self, config: dict[str, Any] | None = None) -> None:
         cfg = config or {}
@@ -101,29 +163,121 @@ class NoiseClassifier:
         self.median_diff_threshold: float = float(sp_cfg.get("median_diff_threshold", 40))
         self.min_noise_ratio: float = float(sp_cfg.get("min_noise_ratio", 0.005))
 
+        # v0.2.0 M1 document-safe stroke guard
+        self.stroke_guard_enabled: bool = bool(sp_cfg.get("stroke_guard_enabled", True))
+        self.stroke_tol: float = float(sp_cfg.get("stroke_tol", 20.0))
+        self.max_same_neighbors: int = int(sp_cfg.get("max_same_neighbors", 2))
+        self.max_sp_area: int = int(sp_cfg.get("max_sp_area", 3))
+        self.opposite_density_bypass: float = float(sp_cfg.get("opposite_density_bypass", 0.02))
+        self.same_density_bypass: float = float(sp_cfg.get("same_density_bypass", 0.015))
+
         self.min_sigma: float = float(g_cfg.get("min_sigma", 4.0))
         self.patch_size: int = int(g_cfg.get("patch_size", 16))
+        self.sat_low: float = float(g_cfg.get("sat_low", 2.0))
+        self.sat_high: float = float(g_cfg.get("sat_high", 253.0))
+        self.max_saturated_ratio: float = float(g_cfg.get("max_saturated_ratio", 0.85))
 
         self.min_frames: int = int(burst_cfg.get("min_frames", 3))
 
-    def detect_salt_pepper(self, gray_255: np.ndarray) -> tuple[bool, float]:
-        """Detect impulse (Salt & Pepper) noise ratio using extreme values and 3x3 median."""
+    def detect_salt_pepper_mask(self, gray_255: np.ndarray) -> tuple[bool, float, np.ndarray]:
+        """Detect isolated impulse (Salt & Pepper) pixels and return (has_sp, ratio, sp_mask)."""
         if gray_255.size == 0:
-            return False, 0.0
+            return False, 0.0, np.zeros(gray_255.shape, dtype=bool)
 
         # Guard against constant images (all 0 or all 255)
         if float(np.ptp(gray_255)) < 1e-6:
-            return False, 0.0
+            return False, 0.0, np.zeros(gray_255.shape, dtype=bool)
 
         u8 = np.clip(np.rint(gray_255), 0, 255).astype(np.uint8)
         local_med = cv2.medianBlur(u8, 3).astype(np.float32)
 
-        extreme_mask = (gray_255 <= self.extreme_low) | (gray_255 >= self.extreme_high)
+        extreme_low_mask = gray_255 <= self.extreme_low
+        extreme_high_mask = gray_255 >= self.extreme_high
         diff_mask = np.abs(gray_255 - local_med) >= self.median_diff_threshold
-        sp_mask = extreme_mask & diff_mask
+
+        c_pepper = extreme_low_mask & diff_mask
+        c_salt = extreme_high_mask & diff_mask
+
+        if self.stroke_guard_enabled and (np.any(c_pepper) or np.any(c_salt)):
+            dark_mask = gray_255 <= (self.extreme_low + self.stroke_tol)
+            bright_mask = gray_255 >= (self.extreme_high - self.stroke_tol)
+            same_dark_8 = _count_8_neighbors(dark_mask)
+            same_bright_8 = _count_8_neighbors(bright_mask)
+
+            # Connected component area on the full same-polarity extreme mask prevents
+            # stroke tips detached by the 3x3 median from looking like 1px impulses.
+            area_pepper = _connected_component_areas(dark_mask)
+            area_salt = _connected_component_areas(bright_mask)
+
+            iso_pepper = (
+                c_pepper & (same_dark_8 < self.max_same_neighbors) & (area_pepper <= self.max_sp_area)
+            )
+            iso_salt = (
+                c_salt & (same_bright_8 < self.max_same_neighbors) & (area_salt <= self.max_sp_area)
+            )
+
+            # High-density bypass uses isolated opposite-polarity candidates so white paper
+            # background and white stroke-intersection corners do not disable stroke_guard.
+            r_opp_pepper = cv2.boxFilter(
+                iso_salt.astype(np.float32),
+                ddepth=cv2.CV_32F,
+                ksize=(7, 7),
+                normalize=True,
+                borderType=cv2.BORDER_REFLECT_101,
+            )
+            r_opp_salt = cv2.boxFilter(
+                iso_pepper.astype(np.float32),
+                ddepth=cv2.CV_32F,
+                ksize=(7, 7),
+                normalize=True,
+                borderType=cv2.BORDER_REFLECT_101,
+            )
+
+            # Same-polarity strictly isolated impulse density (15x15) ensures heavy S&P on
+            # bright/white paper (where salt pixels blend into white background) still bypasses
+            # stroke_guard for pepper clusters.
+            strict_iso_pepper = c_pepper & (same_dark_8 == 0)
+            strict_iso_salt = c_salt & (same_bright_8 == 0)
+            r_same_pepper = cv2.boxFilter(
+                strict_iso_pepper.astype(np.float32),
+                ddepth=cv2.CV_32F,
+                ksize=(15, 15),
+                normalize=True,
+                borderType=cv2.BORDER_REFLECT_101,
+            )
+            r_same_salt = cv2.boxFilter(
+                strict_iso_salt.astype(np.float32),
+                ddepth=cv2.CV_32F,
+                ksize=(15, 15),
+                normalize=True,
+                borderType=cv2.BORDER_REFLECT_101,
+            )
+
+            keep_pepper = iso_pepper | (
+                c_pepper
+                & (
+                    (r_opp_pepper >= self.opposite_density_bypass)
+                    | (r_same_pepper >= self.same_density_bypass)
+                )
+            )
+            keep_salt = iso_salt | (
+                c_salt
+                & (
+                    (r_opp_salt >= self.opposite_density_bypass)
+                    | (r_same_salt >= self.same_density_bypass)
+                )
+            )
+            sp_mask = keep_pepper | keep_salt
+        else:
+            sp_mask = c_pepper | c_salt
 
         ratio = float(np.mean(sp_mask))
-        return ratio >= self.min_noise_ratio, ratio
+        return ratio >= self.min_noise_ratio, ratio, sp_mask.astype(bool)
+
+    def detect_salt_pepper(self, gray_255: np.ndarray) -> tuple[bool, float]:
+        """Detect impulse (Salt & Pepper) noise ratio using extreme values and 3x3 median."""
+        has_sp, ratio, _ = self.detect_salt_pepper_mask(gray_255)
+        return has_sp, ratio
 
     def estimate_gaussian_sigma(self, gray_255: np.ndarray) -> float:
         """Estimate Gaussian noise standard deviation (0-255 scale) via Wavelet MAD."""
@@ -131,11 +285,21 @@ class NoiseClassifier:
             return 0.0
 
         wavelet_sigma = _haar_hh1_mad(gray_255)
-        patch_sigma = _flat_patch_sigma(gray_255, self.patch_size)
+        patch_sigma, _ = _flat_patch_sigma_with_ratio(
+            gray_255,
+            self.patch_size,
+            sat_low=self.sat_low,
+            sat_high=self.sat_high,
+            max_saturated_ratio=self.max_saturated_ratio,
+        )
         if patch_sigma is not None and patch_sigma > 0.0:
             # Wavelet MAD is robust against gentle gradients; flat patch std guards against
             # overestimation on images dominated by fine high-frequency textures.
-            return float(min(wavelet_sigma, patch_sigma * 1.35)) if wavelet_sigma > patch_sigma * 1.5 else wavelet_sigma
+            return (
+                float(min(wavelet_sigma, patch_sigma * 1.35))
+                if wavelet_sigma > patch_sigma * 1.5
+                else wavelet_sigma
+            )
         return wavelet_sigma
 
     def estimate_gaussian_sigma_image(self, image: np.ndarray) -> float:
@@ -150,12 +314,40 @@ class NoiseClassifier:
             return float(np.median(sigmas))
         return self.estimate_gaussian_sigma(_to_gray_255(arr))
 
-    def detect(self, image: np.ndarray) -> NoiseReport:
+    def compute_luminance_stats(self, gray_255: np.ndarray) -> dict[str, float]:
+        """Compute brightness and contrast summary statistics on [0, 255] grayscale image."""
+        if gray_255.size == 0:
+            return {
+                "mean_brightness": 0.0,
+                "contrast_std": 0.0,
+                "dynamic_range": 0.0,
+                "p99_p1_range": 0.0,
+                "low_light_ratio": 0.0,
+            }
+        p1, p5, p95, p99 = np.percentile(gray_255, [1, 5, 95, 99])
+        return {
+            "mean_brightness": float(np.mean(gray_255)),
+            "contrast_std": float(np.std(gray_255)),
+            "dynamic_range": float(p95 - p5),
+            "p99_p1_range": float(p99 - p1),
+            "low_light_ratio": float(np.mean(gray_255 < 60.0)),
+        }
+
+    def detect(self, image: np.ndarray, *, return_mask: bool = False) -> NoiseReport:
         """Analyze a single image and return multi-label NoiseReport."""
         gray_255 = _to_gray_255(image)
-        has_sp, sp_ratio = self.detect_salt_pepper(gray_255)
+        has_sp, sp_ratio, sp_mask = self.detect_salt_pepper_mask(gray_255)
         sigma = self.estimate_gaussian_sigma_image(image)
         has_gaussian = sigma >= self.min_sigma
+
+        stats = self.compute_luminance_stats(gray_255)
+        _, sat_border_ratio = _flat_patch_sigma_with_ratio(
+            gray_255,
+            self.patch_size,
+            sat_low=self.sat_low,
+            sat_high=self.sat_high,
+            max_saturated_ratio=self.max_saturated_ratio,
+        )
 
         labels: list[NoiseType] = []
         if has_sp and has_gaussian:
@@ -172,4 +364,10 @@ class NoiseClassifier:
             sigma_estimate=sigma,
             salt_pepper_ratio=sp_ratio,
             is_clean=(labels == [NoiseType.CLEAN]),
+            sp_mask=sp_mask if return_mask else None,
+            mean_brightness=stats["mean_brightness"],
+            contrast_std=stats["contrast_std"],
+            dynamic_range=stats["dynamic_range"],
+            low_light_ratio=stats["low_light_ratio"],
+            saturated_border_ratio=sat_border_ratio,
         )
