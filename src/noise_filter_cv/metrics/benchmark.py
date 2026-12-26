@@ -1,14 +1,19 @@
 from __future__ import annotations
 
 import argparse
+import copy
+import importlib.metadata
 import json
 import sys
+import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
 import cv2
+import matplotlib
 import numpy as np
+from PIL import Image, ImageDraw, ImageFont
 from skimage import data as skimage_data
 
 from noise_filter_cv.classifier.detector import NoiseType
@@ -20,8 +25,47 @@ from noise_filter_cv.pipeline import (
     _restore_output_image,
 )
 from noise_filter_cv.preprocessing.clahe import apply_clahe
+from noise_filter_cv.preprocessing.illumination import normalize_illumination
 
 _IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}
+SCHEMA_VERSION = "0.2.0"
+
+_ABLATION_METHOD_ORDER = (
+    "no_filter",
+    "single_wiener",
+    "single_bilateral",
+    "single_nlm",
+    "ablation_reverse_gaussian_first",
+    "ablation_clahe_before",
+    "ablation_illum_before_denoise",
+    "adaptive_auto_v010",
+    "adaptive_auto_v020",
+)
+
+
+def _get_font_path(kind: str = "regular") -> str | None:
+    """Resolve a cross-platform DejaVu font bundled with matplotlib."""
+    ttf_dir = Path(matplotlib.get_data_path()) / "fonts" / "ttf"
+    mapping = {
+        "regular": "DejaVuSans.ttf",
+        "bold": "DejaVuSans-Bold.ttf",
+        "mono": "DejaVuSansMono.ttf",
+        "serif": "DejaVuSerif.ttf",
+    }
+    candidate = ttf_dir / mapping.get(kind, "DejaVuSans.ttf")
+    if candidate.is_file():
+        return str(candidate)
+    fallback = ttf_dir / "DejaVuSans.ttf"
+    if fallback.is_file():
+        return str(fallback)
+    return None
+
+
+def _load_pil_font(size: int, kind: str = "regular") -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    font_path = _get_font_path(kind)
+    if font_path is not None:
+        return ImageFont.truetype(font_path, size)
+    return ImageFont.load_default()
 
 
 def add_salt_pepper_noise(
@@ -78,6 +122,52 @@ def add_mixed_noise(
     return add_salt_pepper_noise(noisy_gauss, ratio=sp_ratio, rng=rng)
 
 
+def add_document_shadow(
+    image: np.ndarray,
+    rng: np.random.Generator,
+    mode: str = "auto",
+    min_gain: float = 0.35,
+) -> np.ndarray:
+    """Apply synthetic uneven illumination field S(x, y) in [min_gain, 1.0].
+
+    Supports diagonal linear gradient (hand/page shadow) and radial vignette (desk lamp).
+    Preserves original dtype and shape (2D, (H, W, 1), or 3D).
+    """
+    if not 0.0 < min_gain <= 1.0:
+        raise ValueError(f"min_gain must be in (0, 1], got {min_gain}")
+    if mode not in {"auto", "diagonal", "radial"}:
+        raise ValueError(f"mode must be 'auto', 'diagonal', or 'radial', got {mode!r}")
+
+    norm, orig_dtype, has_singleton = _normalize_input_image(np.asarray(image))
+    h, w = norm.shape[:2]
+    chosen = str(rng.choice(["diagonal", "radial"])) if mode == "auto" else mode
+
+    y_coords = np.linspace(0.0, 1.0, h, dtype=np.float32)[:, None]
+    x_coords = np.linspace(0.0, 1.0, w, dtype=np.float32)[None, :]
+
+    if chosen == "diagonal":
+        angle = float(rng.uniform(0.0, 2.0 * np.pi))
+        dx = float(np.cos(angle))
+        dy = float(np.sin(angle))
+        proj = (x_coords - 0.5) * dx + (y_coords - 0.5) * dy
+        p_min, p_max = float(proj.min()), float(proj.max())
+        grad = (proj - p_min) / max(1e-6, p_max - p_min)
+        gain = min_gain + (1.0 - min_gain) * grad
+    else:
+        cx = float(rng.uniform(0.25, 0.75))
+        cy = float(rng.uniform(0.25, 0.75))
+        dist = np.sqrt((x_coords - cx) ** 2 + (y_coords - cy) ** 2)
+        d_max = max(1e-6, float(dist.max()))
+        gain = 1.0 - (1.0 - min_gain) * np.clip((dist / d_max) ** 1.6, 0.0, 1.0)
+
+    gain = np.clip(gain, min_gain, 1.0).astype(np.float32)
+    if norm.ndim == 3:
+        gain = gain[:, :, None]
+
+    shadowed = np.clip(norm * gain, 0.0, 1.0)
+    return _restore_output_image(shadowed, orig_dtype, has_singleton)
+
+
 def generate_burst_sequence(
     image: np.ndarray,
     num_frames: int,
@@ -85,12 +175,23 @@ def generate_burst_sequence(
     rng: np.random.Generator,
     max_shift_px: float = 3.0,
     max_angle_deg: float = 1.5,
+    brightness_scale: float = 1.0,
 ) -> list[np.ndarray]:
     """Generate a synthetic burst sequence with small affine motion + independent Gaussian noise."""
     if num_frames < 1:
         raise ValueError(f"num_frames must be >= 1, got {num_frames}")
+    if not 0.0 < brightness_scale <= 1.0:
+        raise ValueError(f"brightness_scale must be in (0, 1], got {brightness_scale}")
 
     base = np.asarray(image)
+    if brightness_scale < 1.0:
+        norm, orig_dtype, has_singleton = _normalize_input_image(base)
+        base = _restore_output_image(
+            np.clip(norm * brightness_scale, 0.0, 1.0),
+            orig_dtype,
+            has_singleton,
+        )
+
     h, w = base.shape[:2]
     center = (w / 2.0, h / 2.0)
 
@@ -136,6 +237,189 @@ def ensure_sample_raw_images(raw_dir: Path) -> list[Path]:
     return created
 
 
+def _render_document_page(
+    spec: dict[str, Any],
+    size: tuple[int, int] = (840, 560),
+) -> tuple[np.ndarray, str]:
+    """Render a clean synthetic document page with crisp text and optional table/stamp."""
+    w, h = size
+    bg = tuple(spec.get("bg", (250, 250, 250)))
+    img = Image.new("RGB", (w, h), bg)
+    draw = ImageDraw.Draw(img)
+
+    title_font = _load_pil_font(int(spec.get("title_size", 28)), spec.get("title_kind", "bold"))
+    body_font = _load_pil_font(int(spec.get("body_size", 22)), spec.get("body_kind", "regular"))
+    margin_x = int(spec.get("margin_x", 48))
+    y = int(spec.get("margin_y", 40))
+    line_step = int(spec.get("line_step", 42))
+    ink = tuple(spec.get("ink", (18, 18, 18)))
+    title_color = tuple(spec.get("title_color", ink))
+
+    gt_lines: list[str] = []
+
+    if "title" in spec:
+        title = str(spec["title"])
+        draw.text((margin_x, y), title, font=title_font, fill=title_color)
+        gt_lines.append(title)
+        y += line_step + 8
+        draw.line([(margin_x, y - 10), (w - margin_x, y - 10)], fill=(120, 120, 120), width=2)
+
+    for line in spec.get("lines", []):
+        text = str(line)
+        draw.text((margin_x, y), text, font=body_font, fill=ink)
+        gt_lines.append(text)
+        y += line_step
+
+    if spec.get("table"):
+        table_rows: list[list[str]] = spec["table"]
+        col_widths = spec.get("col_widths", [260, 140, 160, 160])
+        row_h = 44
+        tx0 = margin_x
+        ty0 = y + 8
+        for r_idx, row in enumerate(table_rows):
+            cx = tx0
+            ry = ty0 + r_idx * row_h
+            for c_idx, cell in enumerate(row):
+                cw = col_widths[c_idx]
+                draw.rectangle([cx, ry, cx + cw, ry + row_h], outline=(60, 60, 60), width=1)
+                draw.text((cx + 10, ry + 10), cell, font=body_font, fill=ink)
+                cx += cw
+            gt_lines.append(" ".join(row))
+        y = ty0 + len(table_rows) * row_h + 16
+
+    if spec.get("stamp"):
+        stamp_text = str(spec["stamp"])
+        stamp_font = _load_pil_font(26, "bold")
+        sx, sy = w - 250, h - 130
+        draw.rectangle([sx, sy, sx + 190, sy + 64], outline=(200, 35, 35), width=4)
+        draw.text((sx + 20, sy + 16), stamp_text, font=stamp_font, fill=(200, 35, 35))
+        gt_lines.append(stamp_text)
+
+    bgr = cv2.cvtColor(np.asarray(img, dtype=np.uint8), cv2.COLOR_RGB2BGR)
+    return bgr, "\n".join(gt_lines)
+
+
+def ensure_sample_document_images(doc_dir: Path) -> list[Path]:
+    """Ensure `doc_dir` contains clean document PNGs paired with UTF-8 `<stem>.txt` ground truth.
+
+    Creates 8 reproducible pages (6 English/numeric + 2 Vietnamese diacritics) if empty.
+    """
+    doc_dir.mkdir(parents=True, exist_ok=True)
+    existing = sorted(
+        p
+        for p in doc_dir.iterdir()
+        if p.is_file()
+        and p.suffix.lower() in _IMAGE_EXTENSIONS
+        and p.with_suffix(".txt").is_file()
+    )
+    if existing:
+        return existing
+
+    doc_specs: dict[str, dict[str, Any]] = {
+        "doc_en_invoice_01": {
+            "title": "INVOICE #2026-0412",
+            "lines": [
+                "Customer: ACME Robotics Ltd.",
+                "Date: 2026-05-18",
+                "Payment Terms: Net 30 Days",
+                "Item A: Sensor Module  Qty 2  $45.00",
+                "Item B: Optics Filter  Qty 1  $35.00",
+                "Total Amount Due: $125.00",
+            ],
+        },
+        "doc_en_report_02": {
+            "title": "Adaptive Filtering Notes",
+            "body_size": 20,
+            "line_step": 38,
+            "lines": [
+                "Median filters remove impulse noise while",
+                "preserving sharp document stroke edges.",
+                "Non-local means averages similar patches",
+                "to suppress additive Gaussian grain.",
+                "Illumination division normalizes shadows",
+                "across uneven mobile camera captures.",
+            ],
+        },
+        "doc_en_margins_03": {
+            "margin_x": 140,
+            "margin_y": 140,
+            "line_step": 44,
+            "title": "Chapter 4 Summary",
+            "lines": [
+                "White borders dominate scanned pages.",
+                "Ignore saturated patches when estimating",
+                "background sensor noise variance.",
+                "Page 12",
+            ],
+        },
+        "doc_en_table_04": {
+            "title": "Sensor Calibration Table",
+            "lines": ["Batch ID: CAL-8841"],
+            "table": [
+                ["Metric", "Min", "Mean", "Max"],
+                ["PSNR", "24.5", "31.2", "38.0"],
+                ["SSIM", "0.78", "0.91", "0.97"],
+                ["Latency", "12.4", "28.6", "54.1"],
+            ],
+        },
+        "doc_en_stamp_05": {
+            "title": "OFFICIAL PURCHASE ORDER",
+            "title_color": (25, 65, 160),
+            "lines": [
+                "Order No: PO-99210",
+                "Vendor: Precision Optics Corp",
+                "Department: Computer Vision Lab",
+                "Subtotal: $1,240.00",
+                "Tax (8%): $99.20",
+                "Grand Total: $1,339.20",
+            ],
+            "stamp": "APPROVED",
+        },
+        "doc_en_receipt_06": {
+            "title": "HARDWARE STORE RECEIPT",
+            "body_kind": "mono",
+            "body_size": 21,
+            "lines": [
+                "SKU-104  LENS CAP     1   $12.50",
+                "SKU-208  TRIPOD ARM   1   $48.00",
+                "SKU-319  LED PANEL    2   $32.00",
+                "SUBTOTAL:                 $92.50",
+                "CASH PAID:               $100.00",
+                "CHANGE DUE:                $7.50",
+            ],
+        },
+        "doc_vi_invoice_01": {
+            "title": "HÓA ĐƠN BÁN LẺ",
+            "lines": [
+                "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM",
+                "Cửa hàng: Thiết bị Quang học Minh Khang",
+                "Sản phẩm: Bộ lọc ánh sáng số lượng 2",
+                "Tổng tiền: 125.000đ",
+            ],
+        },
+        "doc_vi_note_02": {
+            "title": "GHI CHÚ KỸ THUẬT",
+            "body_size": 21,
+            "lines": [
+                "Khử nhiễu tài liệu cần bảo toàn nét chữ",
+                "mảnh và toàn bộ dấu tiếng Việt.",
+                "Kiểm tra độ tương phản trước khi chạy OCR.",
+                "Mã tài liệu: TL-02/2026",
+            ],
+        },
+    }
+
+    created: list[Path] = []
+    for stem in sorted(doc_specs):
+        bgr, gt_text = _render_document_page(doc_specs[stem])
+        img_path = doc_dir / f"{stem}.png"
+        txt_path = doc_dir / f"{stem}.txt"
+        cv2.imwrite(str(img_path), bgr)
+        txt_path.write_text(gt_text + "\n", encoding="utf-8")
+        created.append(img_path)
+    return created
+
+
 def split_raw_images(
     image_paths: list[Path],
     tune_ratio: float = 0.5,
@@ -153,7 +437,7 @@ def split_raw_images(
 
 @dataclass
 class BenchmarkEntry:
-    """Single aggregated benchmark row."""
+    """Single aggregated benchmark row (schema v0.2.0)."""
 
     scenario: str
     method: str
@@ -163,6 +447,9 @@ class BenchmarkEntry:
     mean_latency_ms: float
     classification_accuracy: float | None = None
     sigma_mae: float | None = None
+    mean_cer: float | None = None
+    mean_wer: float | None = None
+    mean_ocr_confidence: float | None = None
 
 
 def _expected_label_matched(scenario: str, detected: list[NoiseType]) -> bool:
@@ -172,18 +459,26 @@ def _expected_label_matched(scenario: str, detected: list[NoiseType]) -> bool:
         return NoiseType.GAUSSIAN in detected
     if scenario.startswith("mixed"):
         return NoiseType.SALT_PEPPER in detected and NoiseType.GAUSSIAN in detected
-    if scenario.startswith("burst"):
+    if scenario.startswith(("burst", "document_burst")):
         return NoiseType.BURST in detected
+    if scenario.startswith("document_shadow"):
+        return NoiseType.GAUSSIAN in detected
+    if scenario.startswith("document_combo"):
+        return NoiseType.SALT_PEPPER in detected and NoiseType.GAUSSIAN in detected
     return False
 
 
 def _run_reverse_mixed(
     pipeline: AdaptiveNoiseFilterPipeline,
     noisy: np.ndarray,
+    *,
+    apply_post_stages: bool = False,
 ) -> tuple[np.ndarray, float]:
-    """Ablation helper: run Gaussian filter BEFORE Adaptive Median on mixed noise."""
-    import time
+    """Ablation helper: run Gaussian filter BEFORE Adaptive Median on mixed noise.
 
+    When ``apply_post_stages`` is True, delegates M2 illumination and M3 postprocessing
+    to ``pipeline.run`` so the only changed variable vs ``adaptive_auto_v020`` is filter order.
+    """
     start = time.perf_counter()
     working, orig_dtype, has_singleton = _normalize_input_image(noisy)
     report = pipeline.classifier.detect(working)
@@ -195,8 +490,70 @@ def _run_reverse_mixed(
         initial_window=int(amf_cfg.get("initial_window", 3)),
         max_window=int(amf_cfg.get("max_window", 7)),
     )
+    if apply_post_stages:
+        post_res = pipeline.run(
+            working,
+            step_overrides={"adaptive_median": False, "gaussian": False},
+        )
+        working = post_res.image
     latency_ms = (time.perf_counter() - start) * 1000.0
     return _restore_output_image(working, orig_dtype, has_singleton), latency_ms
+
+
+def _run_illum_before_denoise(
+    pipeline: AdaptiveNoiseFilterPipeline,
+    noisy: np.ndarray,
+) -> tuple[np.ndarray, float]:
+    """Ablation helper: apply M2 illumination normalization BEFORE denoising."""
+    start = time.perf_counter()
+    illum_cfg = pipeline.pre_cfg.get("illumination", {})
+    normalized = normalize_illumination(
+        noisy,
+        method=str(illum_cfg.get("method", "morphology_divide")),
+        kernel_size=illum_cfg.get("kernel_size"),
+        gaussian_sigma=float(illum_cfg.get("gaussian_sigma", 35.0)),
+        target_bg=float(illum_cfg.get("target_bg", 0.92)),
+        eps=float(illum_cfg.get("eps", 1e-3)),
+    )
+    res = pipeline.run(normalized, step_overrides={"illumination": False})
+    latency_ms = (time.perf_counter() - start) * 1000.0
+    return res.image, latency_ms
+
+
+def _build_v010_pipeline(base_pipeline: AdaptiveNoiseFilterPipeline) -> AdaptiveNoiseFilterPipeline:
+    """Construct v0.1.0 baseline config (M1 stroke_guard off, M2 off, auto-CLAHE off)."""
+    cfg = copy.deepcopy(base_pipeline.config)
+    cfg.setdefault("classifier", {}).setdefault("salt_pepper", {})["stroke_guard_enabled"] = False
+    cfg.setdefault("preprocessing", {}).setdefault("illumination", {})["enabled"] = False
+    clahe_cfg = cfg.setdefault("postprocessing", {}).setdefault("clahe", {})
+    clahe_cfg["enabled"] = False
+    clahe_cfg["mode"] = "off"
+    return AdaptiveNoiseFilterPipeline(cfg)
+
+
+def _build_v020_pipeline(base_pipeline: AdaptiveNoiseFilterPipeline) -> AdaptiveNoiseFilterPipeline:
+    """Construct full v0.2.0 config (M1 stroke_guard on, M2 on, M3 auto-CLAHE on, sharpening on)."""
+    cfg = copy.deepcopy(base_pipeline.config)
+    cfg.setdefault("classifier", {}).setdefault("salt_pepper", {})["stroke_guard_enabled"] = True
+    cfg.setdefault("preprocessing", {}).setdefault("illumination", {})["enabled"] = True
+    clahe_cfg = cfg.setdefault("postprocessing", {}).setdefault("clahe", {})
+    clahe_cfg["mode"] = "auto"
+    cfg.setdefault("postprocessing", {}).setdefault("sharpening", {})["enabled"] = True
+    return AdaptiveNoiseFilterPipeline(cfg)
+
+
+def _get_ocr_engine_version() -> str:
+    try:
+        version = importlib.metadata.version("rapidocr-onnxruntime")
+    except importlib.metadata.PackageNotFoundError:
+        version = "unknown"
+    return f"rapidocr-onnxruntime=={version}"
+
+
+def _format_opt_float(val: float | None, precision: int = 4) -> str:
+    if val is None:
+        return "-"
+    return f"{val:.{precision}f}"
 
 
 def run_benchmark(
@@ -205,19 +562,44 @@ def run_benchmark(
     config_path: Path,
     seed: int = 42,
     quick: bool = False,
+    doc_dir: Path | None = None,
+    with_ocr: bool = False,
 ) -> dict[str, Any]:
     """Run synthetic generation, baseline comparison, and ablation study per docs/evaluation.md."""
     raw_paths = ensure_sample_raw_images(raw_dir)
     _, test_paths = split_raw_images(raw_paths, tune_ratio=0.5)
     eval_paths = test_paths[:2] if quick else test_paths
 
+    resolved_doc_dir = doc_dir if doc_dir is not None else (raw_dir / "documents")
+    doc_paths = ensure_sample_document_images(resolved_doc_dir)
+    _, doc_test_paths = split_raw_images(doc_paths, tune_ratio=0.5)
+    if quick:
+        # Pick 1 primary EN doc + 1 VI doc if available for fast smoke coverage
+        en_docs = [p for p in doc_test_paths if "_en_" in p.stem]
+        vi_docs = [p for p in doc_test_paths if "_vi_" in p.stem]
+        eval_doc_paths = (en_docs[:1] + vi_docs[:1]) or doc_test_paths[:2]
+    else:
+        eval_doc_paths = doc_test_paths
+
     pipeline = AdaptiveNoiseFilterPipeline.from_yaml(config_path)
+    pipeline_v010 = _build_v010_pipeline(pipeline)
+    pipeline_v020 = _build_v020_pipeline(pipeline)
+
+    ocr_evaluator = None
+    ocr_engine_label: str | None = None
+    if with_ocr:
+        from noise_filter_cv.metrics.ocr_eval import OcrEvaluator
+
+        ocr_evaluator = OcrEvaluator()
+        ocr_engine_label = _get_ocr_engine_version()
+
     rng = np.random.default_rng(seed)
 
     sp_levels = [0.05, 0.15] if quick else [0.02, 0.05, 0.15, 0.30]
     gauss_levels = [10.0, 35.0] if quick else [5.0, 10.0, 20.0, 35.0, 50.0]
     mixed_levels = [(0.05, 10.0)] if quick else [(0.05, 10.0), (0.10, 25.0)]
     burst_counts = [3] if quick else [3, 5, 7]
+    doc_combo_levels = [(0.05, 15.0)] if quick else [(0.03, 10.0), (0.08, 20.0)]
 
     records: dict[tuple[str, str], list[dict[str, float | bool | None]]] = {}
 
@@ -229,7 +611,17 @@ def run_benchmark(
         latency_ms: float,
         acc: bool | None = None,
         sigma_err: float | None = None,
+        ground_truth_text: str | None = None,
     ) -> None:
+        cer_val: float | None = None
+        wer_val: float | None = None
+        conf_val: float | None = None
+        if ocr_evaluator is not None and ground_truth_text is not None:
+            ocr_res = ocr_evaluator.evaluate(est, ground_truth_text)
+            cer_val = ocr_res.cer
+            wer_val = ocr_res.wer
+            conf_val = ocr_res.mean_confidence
+
         key = (scenario, method)
         records.setdefault(key, []).append(
             {
@@ -238,9 +630,13 @@ def run_benchmark(
                 "latency_ms": latency_ms,
                 "acc": acc,
                 "sigma_err": sigma_err,
+                "cer": cer_val,
+                "wer": wer_val,
+                "ocr_conf": conf_val,
             }
         )
 
+    # ── Natural image scenarios (v0.1.0 backward compatibility) ──
     for img_path in eval_paths:
         clean = cv2.imread(str(img_path), cv2.IMREAD_UNCHANGED)
         if clean is None:
@@ -291,11 +687,23 @@ def run_benchmark(
 
             # Ablation: CLAHE after vs before denoise
             res_clahe_after = pipeline.run(noisy, enable_clahe=True)
-            _record(scen, "ablation_clahe_after", clean, res_clahe_after.image, res_clahe_after.latency_ms)
+            _record(
+                scen,
+                "ablation_clahe_after",
+                clean,
+                res_clahe_after.image,
+                res_clahe_after.latency_ms,
+            )
 
             clahe_before_in = apply_clahe(noisy)
             res_clahe_before = pipeline.run(clahe_before_in, enable_clahe=False)
-            _record(scen, "ablation_clahe_before", clean, res_clahe_before.image, res_clahe_before.latency_ms)
+            _record(
+                scen,
+                "ablation_clahe_before",
+                clean,
+                res_clahe_before.image,
+                res_clahe_before.latency_ms,
+            )
 
         # 3. Mixed scenarios + Ablation (S&P -> Gaussian vs Gaussian -> S&P)
         for p, sigma in mixed_levels:
@@ -331,10 +739,193 @@ def run_benchmark(
                 acc=_expected_label_matched(scen, res_burst.detected_noises),
             )
 
+    # ── Document scenarios & OCR Ablation Study (v0.2.0 M4) ──
+    # Pipeline NEVER reads <stem>.txt; gt_text is passed ONLY to _record for post-hoc OCR metrics.
+    for doc_path in eval_doc_paths:
+        clean_doc = cv2.imread(str(doc_path), cv2.IMREAD_UNCHANGED)
+        if clean_doc is None:
+            continue
+        gt_path = doc_path.with_suffix(".txt")
+        gt_text = gt_path.read_text(encoding="utf-8") if gt_path.is_file() else None
+
+        # 5. Document Shadow (uneven lighting + Gaussian sigma=10)
+        scen_shadow = "document_shadow_sigma=10"
+        shadow_in = add_document_shadow(clean_doc, rng=rng, mode="auto", min_gain=0.35)
+        shadow_noisy = add_gaussian_noise(shadow_in, sigma=10.0, rng=rng)
+        _record(scen_shadow, "no_filter", clean_doc, shadow_noisy, 0.0, ground_truth_text=gt_text)
+
+        for mode in ("wiener", "bilateral", "nlm"):
+            res_m = pipeline_v020.run(shadow_noisy, gaussian_mode=mode)
+            _record(
+                scen_shadow,
+                f"single_{mode}",
+                clean_doc,
+                res_m.image,
+                res_m.latency_ms,
+                ground_truth_text=gt_text,
+            )
+
+        clahe_before_img = apply_clahe(shadow_noisy)
+        res_cb = pipeline_v020.run(clahe_before_img, enable_clahe=False)
+        _record(
+            scen_shadow,
+            "ablation_clahe_before",
+            clean_doc,
+            res_cb.image,
+            res_cb.latency_ms,
+            ground_truth_text=gt_text,
+        )
+
+        illum_before_img, illum_before_ms = _run_illum_before_denoise(pipeline_v020, shadow_noisy)
+        _record(
+            scen_shadow,
+            "ablation_illum_before_denoise",
+            clean_doc,
+            illum_before_img,
+            illum_before_ms,
+            ground_truth_text=gt_text,
+        )
+
+        res_v010 = pipeline_v010.run(shadow_noisy)
+        _record(
+            scen_shadow,
+            "adaptive_auto_v010",
+            clean_doc,
+            res_v010.image,
+            res_v010.latency_ms,
+            acc=_expected_label_matched(scen_shadow, res_v010.detected_noises),
+            ground_truth_text=gt_text,
+        )
+
+        res_v020 = pipeline_v020.run(shadow_noisy)
+        _record(
+            scen_shadow,
+            "adaptive_auto_v020",
+            clean_doc,
+            res_v020.image,
+            res_v020.latency_ms,
+            acc=_expected_label_matched(scen_shadow, res_v020.detected_noises),
+            ground_truth_text=gt_text,
+        )
+
+        # 6. Document Combo (Shadow + Mixed S&P + Gaussian)
+        for p, sigma in doc_combo_levels:
+            scen_combo = f"document_combo_p={p}_sigma={int(sigma)}"
+            combo_in = add_document_shadow(clean_doc, rng=rng, mode="auto", min_gain=0.40)
+            combo_noisy = add_mixed_noise(combo_in, sp_ratio=p, sigma=sigma, rng=rng)
+            _record(scen_combo, "no_filter", clean_doc, combo_noisy, 0.0, ground_truth_text=gt_text)
+
+            for mode in ("wiener", "bilateral", "nlm"):
+                res_m = pipeline_v020.run(combo_noisy, gaussian_mode=mode)
+                _record(
+                    scen_combo,
+                    f"single_{mode}",
+                    clean_doc,
+                    res_m.image,
+                    res_m.latency_ms,
+                    ground_truth_text=gt_text,
+                )
+
+            clahe_before_combo = apply_clahe(combo_noisy)
+            res_cb_combo = pipeline_v020.run(clahe_before_combo, enable_clahe=False)
+            _record(
+                scen_combo,
+                "ablation_clahe_before",
+                clean_doc,
+                res_cb_combo.image,
+                res_cb_combo.latency_ms,
+                ground_truth_text=gt_text,
+            )
+
+            rev_img, rev_ms = _run_reverse_mixed(
+                pipeline_v020, combo_noisy, apply_post_stages=True
+            )
+            _record(
+                scen_combo,
+                "ablation_reverse_gaussian_first",
+                clean_doc,
+                rev_img,
+                rev_ms,
+                ground_truth_text=gt_text,
+            )
+
+            illum_before_img, illum_before_ms = _run_illum_before_denoise(
+                pipeline_v020, combo_noisy
+            )
+            _record(
+                scen_combo,
+                "ablation_illum_before_denoise",
+                clean_doc,
+                illum_before_img,
+                illum_before_ms,
+                ground_truth_text=gt_text,
+            )
+
+            res_v010 = pipeline_v010.run(combo_noisy)
+            _record(
+                scen_combo,
+                "adaptive_auto_v010",
+                clean_doc,
+                res_v010.image,
+                res_v010.latency_ms,
+                acc=_expected_label_matched(scen_combo, res_v010.detected_noises),
+                ground_truth_text=gt_text,
+            )
+
+            res_v020 = pipeline_v020.run(combo_noisy)
+            _record(
+                scen_combo,
+                "adaptive_auto_v020",
+                clean_doc,
+                res_v020.image,
+                res_v020.latency_ms,
+                acc=_expected_label_matched(scen_combo, res_v020.detected_noises),
+                ground_truth_text=gt_text,
+            )
+
+        # 7. Document Burst (low light 0.65 + hand shake +-4px / +-1.5deg + Gaussian sigma=20)
+        for n_frames in burst_counts:
+            scen_db = f"document_burst_n={n_frames}_sigma=20"
+            frames = generate_burst_sequence(
+                clean_doc,
+                num_frames=n_frames,
+                sigma=20.0,
+                rng=rng,
+                max_shift_px=4.0,
+                max_angle_deg=1.5,
+                brightness_scale=0.65,
+            )
+            _record(scen_db, "no_filter", clean_doc, frames[0], 0.0, ground_truth_text=gt_text)
+
+            res_v010_b = pipeline_v010.run(frames)
+            _record(
+                scen_db,
+                "adaptive_auto_v010",
+                clean_doc,
+                res_v010_b.image,
+                res_v010_b.latency_ms,
+                acc=_expected_label_matched(scen_db, res_v010_b.detected_noises),
+                ground_truth_text=gt_text,
+            )
+
+            res_v020_b = pipeline_v020.run(frames)
+            _record(
+                scen_db,
+                "adaptive_auto_v020",
+                clean_doc,
+                res_v020_b.image,
+                res_v020_b.latency_ms,
+                acc=_expected_label_matched(scen_db, res_v020_b.detected_noises),
+                ground_truth_text=gt_text,
+            )
+
     entries: list[BenchmarkEntry] = []
     for (scenario, method), rows in records.items():
         accs = [float(r["acc"]) for r in rows if r["acc"] is not None]
         errs = [float(r["sigma_err"]) for r in rows if r["sigma_err"] is not None]
+        cers = [float(r["cer"]) for r in rows if r["cer"] is not None]
+        wers = [float(r["wer"]) for r in rows if r["wer"] is not None]
+        confs = [float(r["ocr_conf"]) for r in rows if r["ocr_conf"] is not None]
         entries.append(
             BenchmarkEntry(
                 scenario=scenario,
@@ -345,35 +936,79 @@ def run_benchmark(
                 mean_latency_ms=float(np.mean([float(r["latency_ms"]) for r in rows])),
                 classification_accuracy=float(np.mean(accs)) if accs else None,
                 sigma_mae=float(np.mean(errs)) if errs else None,
+                mean_cer=float(np.mean(cers)) if cers else None,
+                mean_wer=float(np.mean(wers)) if wers else None,
+                mean_ocr_confidence=float(np.mean(confs)) if confs else None,
             )
         )
 
     output_dir.mkdir(parents=True, exist_ok=True)
     report: dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
         "seed": seed,
         "quick": quick,
+        "ocr_engine": ocr_engine_label,
         "eval_images": [p.name for p in eval_paths],
+        "eval_document_images": [p.name for p in eval_doc_paths],
         "results": [asdict(e) for e in entries],
     }
 
     json_path = output_dir / "benchmark_report.json"
-    json_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    json_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 
     md_lines = [
-        "# Benchmark Report (`noise-filter-cv`)",
+        f"# Benchmark Report (`noise-filter-cv` v{SCHEMA_VERSION})",
         "",
+        f"- **Schema Version:** `{SCHEMA_VERSION}`",
         f"- **Seed:** `{seed}`",
-        f"- **Eval images ({len(eval_paths)}):** {', '.join(p.name for p in eval_paths)}",
+        f"- **Quick Mode:** `{quick}`",
+        f"- **OCR Engine:** `{ocr_engine_label or 'disabled'}`",
+        f"- **Eval natural images ({len(eval_paths)}):** {', '.join(p.name for p in eval_paths)}",
+        (
+            f"- **Eval document images ({len(eval_doc_paths)}):** "
+            f"{', '.join(p.name for p in eval_doc_paths)}"
+        ),
         "",
-        "| Scenario | Method | PSNR (dB) | SSIM | Latency (ms) | Cls Acc | Sigma MAE |",
-        "|---|---|---:|---:|---:|---:|---:|",
+        "## Ablation Study Summary (Document Scenarios)",
+        "",
+        "| Method | Scenarios | PSNR (dB) | SSIM | Latency (ms) | CER ↓ | WER ↓ | OCR Conf ↑ |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
+    doc_entries = [e for e in entries if e.scenario.startswith("document_")]
+    for method in _ABLATION_METHOD_ORDER:
+        m_rows = [e for e in doc_entries if e.method == method]
+        if not m_rows:
+            continue
+        m_psnr = float(np.mean([e.mean_psnr_db for e in m_rows]))
+        m_ssim = float(np.mean([e.mean_ssim for e in m_rows]))
+        m_lat = float(np.mean([e.mean_latency_ms for e in m_rows]))
+        m_cers = [e.mean_cer for e in m_rows if e.mean_cer is not None]
+        m_wers = [e.mean_wer for e in m_rows if e.mean_wer is not None]
+        m_confs = [e.mean_ocr_confidence for e in m_rows if e.mean_ocr_confidence is not None]
+        md_lines.append(
+            f"| `{method}` | {len(m_rows)} | {m_psnr:.2f} | {m_ssim:.4f} | {m_lat:.1f} | "
+            f"{_format_opt_float(float(np.mean(m_cers)) if m_cers else None)} | "
+            f"{_format_opt_float(float(np.mean(m_wers)) if m_wers else None)} | "
+            f"{_format_opt_float(float(np.mean(m_confs)) if m_confs else None)} |"
+        )
+
+    md_lines.extend(
+        [
+            "",
+            "## Full Results Table",
+            "",
+            "| Scenario | Method | PSNR (dB) | SSIM | Latency (ms) | Cls Acc | Sigma MAE | CER ↓ | WER ↓ | OCR Conf ↑ |",
+            "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        ]
+    )
     for e in entries:
         acc_str = f"{e.classification_accuracy:.2f}" if e.classification_accuracy is not None else "-"
         mae_str = f"{e.sigma_mae:.2f}" if e.sigma_mae is not None else "-"
         md_lines.append(
             f"| {e.scenario} | {e.method} | {e.mean_psnr_db:.2f} | {e.mean_ssim:.4f} | "
-            f"{e.mean_latency_ms:.1f} | {acc_str} | {mae_str} |"
+            f"{e.mean_latency_ms:.1f} | {acc_str} | {mae_str} | "
+            f"{_format_opt_float(e.mean_cer)} | {_format_opt_float(e.mean_wer)} | "
+            f"{_format_opt_float(e.mean_ocr_confidence)} |"
         )
     md_path = output_dir / "benchmark_report.md"
     md_path.write_text("\n".join(md_lines) + "\n", encoding="utf-8")
@@ -384,10 +1019,23 @@ def run_benchmark(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run adaptive-noise-filter-cv benchmark suite.")
     parser.add_argument("--raw-dir", type=Path, default=Path("data/raw"))
+    parser.add_argument(
+        "--doc-dir",
+        type=Path,
+        default=None,
+        help="Directory of clean document PNGs + <stem>.txt (defaults to <raw-dir>/documents).",
+    )
     parser.add_argument("--output-dir", type=Path, default=Path("data/outputs"))
     parser.add_argument("--config", type=Path, default=Path("configs/default.yaml"))
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--quick", action="store_true", help="Run a smaller subset for fast smoke check.")
+    parser.add_argument(
+        "--quick", action="store_true", help="Run a smaller subset for fast smoke check."
+    )
+    parser.add_argument(
+        "--with-ocr",
+        action="store_true",
+        help="Evaluate CER/WER/confidence using optional [ocr] extra (rapidocr-onnxruntime).",
+    )
     args = parser.parse_args(argv)
 
     report = run_benchmark(
@@ -396,10 +1044,14 @@ def main(argv: list[str] | None = None) -> int:
         config_path=args.config,
         seed=args.seed,
         quick=args.quick,
+        doc_dir=args.doc_dir,
+        with_ocr=args.with_ocr,
     )
     print(
-        f"Benchmark complete on {len(report['eval_images'])} images "
-        f"({len(report['results'])} rows). Saved to {args.output_dir}"
+        f"Benchmark complete (schema v{report['schema_version']}) on "
+        f"{len(report['eval_images'])} natural + {len(report['eval_document_images'])} document "
+        f"images ({len(report['results'])} rows, ocr={report['ocr_engine'] or 'off'}). "
+        f"Saved to {args.output_dir}"
     )
     return 0
 
