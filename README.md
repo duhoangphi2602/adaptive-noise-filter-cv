@@ -322,6 +322,7 @@ Kết quả dưới đây được đo thực tế từ lệnh `uv run python -m
 
 ## 6. Tài liệu kỹ thuật chi tiết
 
+- [Kịch bản Demo & Use Cases theo từng Tab (`docs/demo-guides/README.md`)](docs/demo-guides/README.md)
 - [Kiến trúc hệ thống & Luồng dữ liệu (`docs/architecture.md`)](docs/architecture.md)
 - [Đặc tả Module & API (`docs/spec.md`)](docs/spec.md)
 - [Giao thức Đánh giá & Benchmark (`docs/evaluation.md`)](docs/evaluation.md)
