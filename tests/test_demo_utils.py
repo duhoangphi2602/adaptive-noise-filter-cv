@@ -488,7 +488,10 @@ def test_r1_split_comparison_compose_and_html() -> None:
     assert "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;" in html_str
     assert "Restored &amp; Clean" in html_str
     assert "data:image/png;base64," in html_str
-    assert 'type="range"' in html_str
+    assert 'type="range"' not in html_str
+    assert "split-controls" not in html_str
+    assert "split-range" not in html_str
+    assert 'role="slider"' in html_str
     assert "clip-path:" in html_str
     assert "https://" not in html_str and "http://" not in html_str
 
