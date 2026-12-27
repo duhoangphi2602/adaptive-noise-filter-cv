@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 import streamlit as st
 
+from app.components.export_bar import render_image_export_bar
 from app.components.loupe import render_loupe_panel
 from app.components.ocr_diff import render_ocr_diff_panel
 from app.state import run_pipeline_with_ui_settings
@@ -396,6 +397,11 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
             caption="Final Pipeline Output",
             use_container_width=True,
         )
+        render_image_export_bar(
+            result.image,
+            filename_stem="burst_restored",
+            key_prefix="burst_img",
+        )
 
     st.divider()
     render_loupe_panel(
@@ -412,4 +418,9 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
         ground_truth=ground_truth,
         before_label="Frame #1",
         after_label="Final",
+        detected_noises=[n.value for n in result.detected_noises],
+        applied_filters=list(result.applied_filters),
+        latency_ms=result.latency_ms,
+        filename_stem="burst_ocr",
+        key_prefix="burst_ocr",
     )

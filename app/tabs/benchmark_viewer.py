@@ -6,6 +6,7 @@ from typing import Any
 import plotly.express as px
 import streamlit as st
 
+from app.components.export_bar import render_benchmark_export_bar
 from app.state import get_ocr_evaluator, run_quick_inapp_benchmark
 from app.utils import (
     filter_benchmark_results,
@@ -379,6 +380,8 @@ def render(config_path: str = "configs/default.yaml") -> None:
     )
 
     _render_takeaway_cards(report)
+
+    render_benchmark_export_bar(report, key_prefix="bench")
 
     _render_benchmark_visualizations(
         report.get("results", []),
