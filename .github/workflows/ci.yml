@@ -54,6 +54,63 @@ jobs:
           uv run python -c "import noise_filter_cv"
           uv run python -m noise_filter_cv.pipeline --help
 
+  demo-ui-test:
+    name: Demo UI & Cloud Parity (ubuntu-latest / Python 3.12)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install demo and dev dependencies
+        run: uv sync --locked --extra dev --extra demo
+
+      - name: Run demo unit and AppTest suite
+        run: uv run pytest -v tests/test_demo_utils.py tests/test_demo_app.py
+
+      - name: Isolated Streamlit sys.path import smoke test
+        run: |
+          uv run python -c "
+          import runpy
+          import sys
+          from pathlib import Path
+
+          repo = str(Path('.').resolve())
+          app_dir = str((Path('.') / 'app').resolve())
+          sys.path = [p for p in sys.path if p not in ('', '.', repo)]
+          sys.path.insert(0, app_dir)
+          runpy.run_path('app/main.py', run_name='__test_import__')
+          "
+
+      - name: Cloud deploy readiness parity check
+        run: |
+          uv run python -c "
+          import tomllib
+          from pathlib import Path
+
+          pkg_path = Path('packages.txt')
+          assert pkg_path.is_file(), 'packages.txt is missing'
+          pkg_lines = [line.strip() for line in pkg_path.read_text(encoding='utf-8').splitlines() if line.strip()]
+          assert 'libgl1' in pkg_lines, 'packages.txt missing libgl1'
+          assert 'libglib2.0-0' in pkg_lines, 'packages.txt missing libglib2.0-0'
+
+          cfg_path = Path('.streamlit/config.toml')
+          assert cfg_path.is_file(), '.streamlit/config.toml is missing'
+          cfg = tomllib.loads(cfg_path.read_text(encoding='utf-8'))
+          assert cfg.get('server', {}).get('headless') is True, 'server.headless must be true'
+          assert cfg.get('browser', {}).get('gatherUsageStats') is False, 'browser.gatherUsageStats must be false'
+
+          req_cloud = Path('requirements-cloud.txt')
+          assert req_cloud.is_file(), 'requirements-cloud.txt is missing'
+          "
+          uv export --no-hashes --no-emit-project --no-dev --extra ocr --extra demo -o requirements-cloud.txt
+          git diff --exit-code requirements-cloud.txt
+
   docker-build:
     name: Docker Build
     runs-on: ubuntu-latest

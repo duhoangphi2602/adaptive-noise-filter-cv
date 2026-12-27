@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from typing import Any
+
 import cv2
+import numpy as np
 import streamlit as st
 
 from app.components.loupe import render_loupe_panel
@@ -10,216 +13,451 @@ from app.state import run_pipeline_with_ui_settings
 from app.utils import (
     apply_synthetic_degradation,
     decode_uploaded_image,
+    estimate_uneven_illumination,
+    get_studio_presets,
     load_sample_catalog,
+    overlay_sp_mask,
+    resolve_studio_step_overrides,
+    to_display_rgb,
 )
 from noise_filter_cv import AdaptiveNoiseFilterPipeline
 
+_STUDIO_STEPS: tuple[str, ...] = (
+    "adaptive_median",
+    "gaussian",
+    "illumination",
+    "clahe",
+    "sharpening",
+)
+_DEFAULT_PRESET = "Demo: Mixed Noise + Shadow"
+_SHADOW_LABELS: dict[str, str] = {
+    "off": "Off (No Shadow)",
+    "diagonal": "Diagonal Desk-Lamp Shadow",
+    "radial": "Radial Low-Light Vignette",
+}
+_GAUSSIAN_MODE_LABELS: dict[str, str] = {
+    "auto": "Auto (Adaptive σ Router)",
+    "wiener": "Wiener (Light Noise)",
+    "bilateral": "Bilateral (Edge-Preserving)",
+    "nlm": "Non-Local Means (Strong Noise)",
+}
+_CLAHE_MODE_LABELS: dict[str, str] = {
+    "auto": "Auto (Trigger on Low Contrast)",
+    "off": "Off (Keep Original Contrast)",
+    "on": "Always On (Force Contrast Boost)",
+}
 
-def _init_studio_state() -> None:
-    defaults: dict[str, object] = {
-        "studio_auto_restore": True,
-        "studio_gaussian_mode": "auto",
-        "studio_clahe_mode": "auto",
-        "studio_override_adaptive_median": True,
-        "studio_override_gaussian": True,
-        "studio_override_illumination": True,
-        "studio_override_clahe_enabled": False,
-        "studio_override_clahe_value": False,
-        "studio_override_sharpening": True,
-        "studio_gt_text": "",
-        "studio_last_sample_label": None,
-    }
-    for k, v in defaults.items():
-        if k not in st.session_state:
-            st.session_state[k] = v
+
+def _find_sample_item(catalog: list[dict[str, Any]], sample_prefix: str) -> dict[str, Any]:
+    for item in catalog:
+        if item["name"] == sample_prefix or str(item["name"]).startswith(sample_prefix):
+            return item
+    return catalog[0]
 
 
-def _apply_auto_restore_preset() -> None:
-    if st.session_state.get("studio_auto_restore", False):
+def _apply_studio_preset(
+    preset_name: str,
+    presets: dict[str, dict[str, Any]],
+    catalog: list[dict[str, Any]],
+) -> None:
+    cfg = presets[preset_name]
+    st.session_state["studio_preset"] = preset_name
+    st.session_state["studio_applied_preset"] = preset_name
+    st.session_state["studio_last_builtin_preset"] = preset_name
+    st.session_state["studio_input_source"] = "Sample Image"
+    st.session_state["studio_sp_ratio"] = float(cfg["sp_ratio"])
+    st.session_state["studio_gauss_sigma"] = float(cfg["gauss_sigma"])
+    st.session_state["studio_shadow_mode"] = str(cfg["shadow_mode"])
+    st.session_state["studio_seed"] = int(cfg["seed"])
+    st.session_state["studio_auto_restore"] = bool(cfg["auto_restore"])
+    st.session_state["studio_gaussian_mode"] = str(cfg["gaussian_mode"])
+    st.session_state["studio_clahe_mode"] = str(cfg["clahe_mode"])
+    step_mode = str(cfg.get("steps", "Auto"))
+    for step in _STUDIO_STEPS:
+        st.session_state[f"studio_step_{step}"] = step_mode
+    if "studio_sp_overlay" not in st.session_state:
+        st.session_state["studio_sp_overlay"] = False
+
+    if catalog:
+        matched = _find_sample_item(catalog, str(cfg["sample_prefix"]))
+        st.session_state["studio_sample_label"] = matched["label"]
+        st.session_state["studio_last_sample_label"] = matched["label"]
+        st.session_state["studio_gt_text"] = matched["ground_truth"]
+
+
+def _sync_studio_preset_state(
+    presets: dict[str, dict[str, Any]],
+    catalog: list[dict[str, Any]],
+) -> None:
+    if "studio_applied_preset" not in st.session_state:
+        _apply_studio_preset(_DEFAULT_PRESET, presets, catalog)
+        return
+
+    if bool(st.session_state.get("studio_reset_preset")):
+        target = str(st.session_state.get("studio_preset", _DEFAULT_PRESET))
+        if target == "Custom" or target not in presets:
+            target = str(st.session_state.get("studio_last_builtin_preset", _DEFAULT_PRESET))
+        _apply_studio_preset(target, presets, catalog)
+        return
+
+    current_preset = str(st.session_state.get("studio_preset", _DEFAULT_PRESET))
+    applied_preset = str(st.session_state.get("studio_applied_preset", _DEFAULT_PRESET))
+
+    if current_preset != applied_preset:
+        if current_preset != "Custom" and current_preset in presets:
+            _apply_studio_preset(current_preset, presets, catalog)
+        else:
+            st.session_state["studio_applied_preset"] = "Custom"
+        return
+
+    if applied_preset != "Custom" and applied_preset in presets:
+        cfg = presets[applied_preset]
+        expected_sample = (
+            _find_sample_item(catalog, str(cfg["sample_prefix"]))["label"] if catalog else None
+        )
+        diverged = (
+            st.session_state.get("studio_input_source") != "Sample Image"
+            or abs(float(st.session_state.get("studio_sp_ratio", 0.0)) - float(cfg["sp_ratio"]))
+            > 1e-6
+            or abs(
+                float(st.session_state.get("studio_gauss_sigma", 0.0)) - float(cfg["gauss_sigma"])
+            )
+            > 1e-6
+            or st.session_state.get("studio_shadow_mode") != str(cfg["shadow_mode"])
+            or int(st.session_state.get("studio_seed", 42)) != int(cfg["seed"])
+            or bool(st.session_state.get("studio_auto_restore", True)) != bool(cfg["auto_restore"])
+            or st.session_state.get("studio_gaussian_mode") != str(cfg["gaussian_mode"])
+            or st.session_state.get("studio_clahe_mode") != str(cfg["clahe_mode"])
+            or any(
+                st.session_state.get(f"studio_step_{step}") != str(cfg.get("steps", "Auto"))
+                for step in _STUDIO_STEPS
+            )
+            or (
+                expected_sample is not None
+                and st.session_state.get("studio_sample_label") != expected_sample
+            )
+        )
+        if diverged:
+            st.session_state["studio_preset"] = "Custom"
+            st.session_state["studio_applied_preset"] = "Custom"
+
+
+def _on_auto_restore_change() -> None:
+    if bool(st.session_state.get("studio_auto_restore", True)):
         st.session_state["studio_gaussian_mode"] = "auto"
         st.session_state["studio_clahe_mode"] = "auto"
-        st.session_state["studio_override_adaptive_median"] = True
-        st.session_state["studio_override_gaussian"] = True
-        st.session_state["studio_override_illumination"] = True
-        st.session_state["studio_override_clahe_enabled"] = False
-        st.session_state["studio_override_sharpening"] = True
+        for step in _STUDIO_STEPS:
+            st.session_state[f"studio_step_{step}"] = "Auto"
+    else:
+        for step in _STUDIO_STEPS:
+            st.session_state[f"studio_step_{step}"] = "Off"
 
 
 def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
     """Render Tab 1: Document Studio & X-Ray."""
-    _init_studio_state()
     st.header("Document Studio & X-Ray")
+    st.caption(
+        "Pick a demo preset or upload a document, inspect the live Before vs Restored preview "
+        "immediately on the right, then dive into the 4x loupe, filter reasoning, and OCR diff."
+    )
 
-    src_col, deg_col = st.columns([1.2, 1.0])
+    presets = get_studio_presets()
+    catalog = load_sample_catalog()
+    _sync_studio_preset_state(presets, catalog)
 
-    with src_col:
+    controls_col, preview_col = st.columns([1.0, 1.45])
+
+    base_img: np.ndarray | None = None
+    selected_category = "document"
+    source_token = "sample:none"
+    preview_notice_kind: str | None = None
+    preview_notice_msg = ""
+
+    with controls_col:
+        preset_col, reset_col = st.columns([2.2, 1.0])
+        preset_col.selectbox(
+            "Instructor Demo Preset",
+            options=list(presets.keys()),
+            key="studio_preset",
+            help=(
+                "Load a curated sample + noise + adaptive pipeline preset. "
+                "Editing any parameter below automatically switches this selector to Custom."
+            ),
+        )
+        reset_col.markdown("<div style='height:1.72rem;'></div>", unsafe_allow_html=True)
+        reset_col.button(
+            "Reset to Preset",
+            key="studio_reset_preset",
+            use_container_width=True,
+            help="Restore all sliders and adaptive pipeline controls to the active preset.",
+        )
+
         input_source = st.radio(
             "Input Source",
             options=["Sample Image", "Upload Image"],
             horizontal=True,
             key="studio_input_source",
+            help="Use a built-in document/natural image or upload your own PNG/JPG/TIFF file.",
         )
 
-        base_img = None
         if input_source == "Sample Image":
-            catalog = load_sample_catalog()
             if not catalog:
-                st.warning("No sample images found in `data/raw/`. Switch to Upload Image.")
-                return
-            labels = [item["label"] for item in catalog]
-            selected_label = st.selectbox(
-                "Sample Document / Image",
-                options=labels,
-                index=0,
-                key="studio_sample_label",
-            )
-            selected_item = next(item for item in catalog if item["label"] == selected_label)
-            if st.session_state.get("studio_last_sample_label") != selected_label:
-                st.session_state["studio_last_sample_label"] = selected_label
-                st.session_state["studio_gt_text"] = selected_item["ground_truth"]
+                preview_notice_kind = "warning"
+                preview_notice_msg = (
+                    "No sample images found in `data/raw/`. Switch to **Upload Image**."
+                )
+            else:
+                labels = [item["label"] for item in catalog]
+                selected_label = st.selectbox(
+                    "Sample Document / Image",
+                    options=labels,
+                    key="studio_sample_label",
+                    help="Built-in English/Vietnamese document scans and natural benchmark images.",
+                )
+                selected_item = next(item for item in catalog if item["label"] == selected_label)
+                selected_category = str(selected_item["category"])
+                source_token = f"sample:{selected_item['name']}"
+                if st.session_state.get("studio_last_sample_label") != selected_label:
+                    st.session_state["studio_last_sample_label"] = selected_label
+                    st.session_state["studio_gt_text"] = selected_item["ground_truth"]
 
-            loaded = cv2.imread(str(selected_item["path"]), cv2.IMREAD_UNCHANGED)
-            if loaded is None:
-                st.error(f"Could not read sample image `{selected_item['path']}`.")
-                return
-            base_img = loaded
+                loaded = cv2.imread(str(selected_item["path"]), cv2.IMREAD_UNCHANGED)
+                if loaded is None:
+                    preview_notice_kind = "error"
+                    preview_notice_msg = f"Could not read sample image `{selected_item['path']}`."
+                else:
+                    base_img = loaded
         else:
             uploaded = st.file_uploader(
                 "Upload Document or Image",
                 type=["png", "jpg", "jpeg", "bmp", "webp", "tif", "tiff"],
                 key="studio_uploader",
+                help="Upload a document scan or photo (PNG, JPG, BMP, WEBP, TIFF).",
             )
             if uploaded is None:
-                st.info("Upload an image file to inspect denoising stages, 4x loupe, and OCR diff.")
-                return
-            decoded = decode_uploaded_image(uploaded.getvalue())
-            if decoded is None:
-                st.error(
-                    "Could not decode uploaded image. The file appears corrupted or unsupported."
+                preview_notice_kind = "info"
+                preview_notice_msg = (
+                    "Upload an image file on the left (or switch back to **Sample Image**) "
+                    "to inspect denoising stages, 4x loupe, and OCR diff."
                 )
-                return
-            base_img = decoded
+            else:
+                decoded = decode_uploaded_image(uploaded.getvalue())
+                if decoded is None:
+                    preview_notice_kind = "error"
+                    preview_notice_msg = (
+                        "Could not decode uploaded image. The file appears corrupted or unsupported."
+                    )
+                else:
+                    base_img = decoded
+                    selected_category = "document"
+                    source_token = f"upload:{uploaded.name}:{uploaded.size}"
 
-    with deg_col:
         st.markdown("**Synthetic Degradation (Demo)**")
         sp_ratio = st.slider(
-            "Salt & Pepper Ratio",
+            "Salt & Pepper Impulse Ratio",
             min_value=0.0,
             max_value=0.30,
-            value=0.0,
             step=0.01,
             key="studio_sp_ratio",
+            help="Proportion of black/white impulse pixels injected into the input image.",
         )
         gauss_sigma = st.slider(
-            "Gaussian Sigma",
+            "Sensor Noise Strength (σ)",
             min_value=0.0,
             max_value=50.0,
-            value=0.0,
             step=1.0,
             key="studio_gauss_sigma",
+            help="Zero-mean Gaussian sensor noise standard deviation (0–255 scale).",
         )
-        shadow_mode = st.selectbox(
-            "Document Shadow",
+        deg_c1, deg_c2 = st.columns([1.4, 1.0])
+        shadow_mode = deg_c1.selectbox(
+            "Uneven Lighting / Shadow",
             options=["off", "diagonal", "radial"],
-            index=0,
+            format_func=lambda opt: _SHADOW_LABELS.get(str(opt), str(opt)),
             key="studio_shadow_mode",
+            help="Simulate desk-lamp diagonal shadow or low-light radial vignette on the page.",
         )
-        deg_seed = st.number_input(
-            "Degradation Seed",
+        deg_seed = deg_c2.number_input(
+            "Noise Seed",
             min_value=0,
             max_value=999999,
-            value=42,
             step=1,
             key="studio_seed",
+            help="Deterministic RNG seed for reproducible synthetic noise & shadow patterns.",
         )
 
-    gt_text = st.text_area(
-        "Ground-Truth Text (optional, for CER / WER)",
-        height=90,
-        key="studio_gt_text",
-    )
-
-    st.divider()
-    st.subheader("Pipeline Controls")
-
-    preset_col, mode_col1, mode_col2, mask_col = st.columns([1.2, 1.0, 1.0, 1.2])
-    with preset_col:
+        st.markdown("**Adaptive Pipeline Controls**")
         st.toggle(
             "Auto-Restore v0.2.0",
             key="studio_auto_restore",
-            on_change=_apply_auto_restore_preset,
+            on_change=_on_auto_restore_change,
             help=(
-                "Preset enabling adaptive_median, gaussian, illumination, sharpening, "
-                "gaussian_mode='auto', and clahe.mode='auto' (with CLAHE step override off)."
+                "ON: lets the noise classifier & illumination check auto-select filters and skip "
+                "clean images. OFF: bypasses all 5 pipeline stages unless manually turned on below."
             ),
         )
-    with mode_col1:
-        gaussian_mode = st.selectbox(
-            "gaussian_mode",
+        if not bool(st.session_state.get("studio_auto_restore", True)):
+            st.info(
+                "Manual / Bypass mode active: all 5 stages default to **Off**. "
+                "Turn individual stages on below or re-enable **Auto-Restore v0.2.0**."
+            )
+
+        mode_c1, mode_c2 = st.columns(2)
+        gaussian_mode = mode_c1.selectbox(
+            "Gaussian Denoiser Strategy",
             options=["auto", "wiener", "bilateral", "nlm"],
+            format_func=lambda opt: _GAUSSIAN_MODE_LABELS.get(str(opt), str(opt)),
             key="studio_gaussian_mode",
+            help="Choose how Gaussian sensor noise is removed (`auto` routes by estimated σ).",
         )
-    with mode_col2:
-        clahe_mode = st.selectbox(
-            "clahe.mode",
-            options=["off", "on", "auto"],
+        clahe_mode = mode_c2.selectbox(
+            "Contrast Boost (CLAHE)",
+            options=["auto", "off", "on"],
+            format_func=lambda opt: _CLAHE_MODE_LABELS.get(str(opt), str(opt)),
             key="studio_clahe_mode",
+            help="`auto` triggers CLAHE only when contrast or brightness falls below thresholds.",
         )
-    with mask_col:
+
         show_sp_overlay = st.toggle(
-            "Overlay S&P Mask on Input",
-            value=False,
+            "Overlay Salt & Pepper Mask on Input",
             key="studio_sp_overlay",
+            help="Highlight detected impulse pixels in magenta directly on the Hero Before image.",
         )
 
-    ov1, ov2, ov3, ov4, ov5, ov6 = st.columns(6)
-    override_amf = ov1.toggle("adaptive_median", key="studio_override_adaptive_median")
-    override_gauss = ov2.toggle("gaussian", key="studio_override_gaussian")
-    override_illum = ov3.toggle("illumination", key="studio_override_illumination")
-    override_clahe_enabled = ov4.toggle(
-        "Override CLAHE step",
-        key="studio_override_clahe_enabled",
-        help="When off, clahe.mode ('off' | 'on' | 'auto') decides dynamically.",
-    )
-    override_clahe_value = ov5.toggle(
-        "CLAHE",
-        key="studio_override_clahe_value",
-        disabled=not bool(override_clahe_enabled),
-    )
-    override_sharp = ov6.toggle("sharpening", key="studio_override_sharpening")
+        with st.expander("Advanced Per-Step Overrides (Ablation)", expanded=False):
+            st.caption(
+                "`Auto` lets the adaptive detector decide; `Force On` always runs the stage; "
+                "`Off` skips the stage."
+            )
+            step_options = ["Auto", "Force On", "Off"]
+            s1, s2 = st.columns(2)
+            s1.selectbox(
+                "1. Adaptive Median (M1)",
+                options=step_options,
+                key="studio_step_adaptive_median",
+                help="Impulse noise filter with thin-stroke preservation.",
+            )
+            s2.selectbox(
+                "2. Gaussian Denoiser",
+                options=step_options,
+                key="studio_step_gaussian",
+                help="Wiener / Bilateral / NLM smoothing stage.",
+            )
+            s3, s4 = st.columns(2)
+            s3.selectbox(
+                "3. Illumination Norm (M2)",
+                options=step_options,
+                key="studio_step_illumination",
+                help="`Auto` runs only when uneven shadows or dark document paper are detected.",
+            )
+            s4.selectbox(
+                "4. CLAHE Contrast (M3)",
+                options=step_options,
+                key="studio_step_clahe",
+                help="Override automatic contrast enhancement decision.",
+            )
+            st.selectbox(
+                "5. Unsharp Sharpening",
+                options=step_options,
+                key="studio_step_sharpening",
+                help="Post-denoising edge crispening (auto-skipped on untouched clean images).",
+            )
 
-    degraded_img = apply_synthetic_degradation(
-        base_img,
-        sp_ratio=float(sp_ratio),
-        gaussian_sigma=float(gauss_sigma),
-        shadow_mode=str(shadow_mode),
-        seed=int(deg_seed),
-    )
+        with st.expander("Ground-Truth Text (optional, for CER / WER)", expanded=False):
+            gt_text = st.text_area(
+                "Reference Text",
+                height=90,
+                key="studio_gt_text",
+                help="Expected document text used to calculate Character/Word Error Rate below.",
+            )
 
-    step_overrides: dict[str, bool] = {
-        "adaptive_median": bool(override_amf),
-        "gaussian": bool(override_gauss),
-        "illumination": bool(override_illum),
-        "sharpening": bool(override_sharp),
-    }
-    if override_clahe_enabled:
-        step_overrides["clahe"] = bool(override_clahe_value)
+    if base_img is None:
+        with preview_col:
+            st.subheader("Hero Restoration Preview")
+            if preview_notice_kind == "error":
+                st.error(preview_notice_msg)
+            elif preview_notice_kind == "warning":
+                st.warning(preview_notice_msg)
+            else:
+                st.info(preview_notice_msg)
+        return
 
-    result = run_pipeline_with_ui_settings(
-        pipeline,
+    with preview_col:
+        st.subheader("Hero Restoration Preview")
+        with st.spinner("Classifying noise and running adaptive restoration..."):
+            degraded_img = apply_synthetic_degradation(
+                base_img,
+                sp_ratio=float(sp_ratio),
+                gaussian_sigma=float(gauss_sigma),
+                shadow_mode=str(shadow_mode),
+                seed=int(deg_seed),
+            )
+            is_doc = (
+                selected_category == "document"
+                or input_source == "Upload Image"
+                or str(shadow_mode) != "off"
+            )
+            uneven_illum = estimate_uneven_illumination(degraded_img, is_document=is_doc)
+            step_modes = {step: str(st.session_state[f"studio_step_{step}"]) for step in _STUDIO_STEPS}
+            step_overrides = resolve_studio_step_overrides(step_modes, uneven_illum=uneven_illum)
+            result = run_pipeline_with_ui_settings(
+                pipeline,
+                degraded_img,
+                gaussian_mode=str(gaussian_mode),
+                clahe_mode=str(clahe_mode),
+                step_overrides=step_overrides,
+                enable_clahe=None,
+                return_intermediates=True,
+            )
+
+        noises_str = (
+            ", ".join(n.value for n in result.detected_noises) if result.detected_noises else "clean"
+        )
+        filters_str = " -> ".join(result.applied_filters) if result.applied_filters else "none"
+        if result.applied_filters:
+            st.success(
+                f"**Detected:** `{noises_str}` (σ={result.sigma_estimate:.2f}) | "
+                f"**Filters Applied ({len(result.applied_filters)}):** `{filters_str}` | "
+                f"**Latency:** {result.latency_ms:.1f} ms"
+            )
+        else:
+            st.info(
+                f"**Detected:** `{noises_str}` (σ={result.sigma_estimate:.2f}) | "
+                f"**Filters Applied (0):** `none` — input preserved untouched "
+                f"({result.latency_ms:.1f} ms)."
+            )
+
+        if bool(show_sp_overlay) and result.sp_mask is not None:
+            hero_before = overlay_sp_mask(
+                degraded_img,
+                result.sp_mask,
+                alpha=0.5,
+                color=(255, 0, 128),
+            )
+            flagged_px = int(np.sum(np.asarray(result.sp_mask, dtype=bool)))
+            before_caption = f"Before (Input — S&P mask: {flagged_px} px)"
+        else:
+            hero_before = to_display_rgb(degraded_img)
+            before_caption = "Before (Input)"
+
+        hero_b, hero_a = st.columns(2)
+        hero_b.image(hero_before, caption=before_caption, use_container_width=True)
+        hero_a.image(
+            to_display_rgb(result.image),
+            caption="After (Restored)",
+            use_container_width=True,
+        )
+
+    st.divider()
+    render_loupe_panel(
         degraded_img,
-        gaussian_mode=str(gaussian_mode),
-        clahe_mode=str(clahe_mode),
-        step_overrides=step_overrides,
-        enable_clahe=None,
-        return_intermediates=True,
+        result.image,
+        key_prefix="studio",
+        source_token=source_token,
     )
 
     st.divider()
     render_xray_panel(result, show_sp_overlay=bool(show_sp_overlay))
-
-    st.divider()
-    render_loupe_panel(degraded_img, result.image, key_prefix="studio")
 
     st.divider()
     render_ocr_diff_panel(
