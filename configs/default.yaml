@@ -29,6 +29,17 @@ classifier:
     min_frames: 3              # Minimum consecutive frames required for burst mode
 
 preprocessing:
+  # Classical DIP perspective & deskew correction (v0.3.0 — disabled by default for v0.1/v0.2 compatibility)
+  perspective:
+    enabled: false
+    min_area_ratio: 0.20
+
+  deskew:
+    enabled: false
+    max_angle_deg: 15.0
+    min_angle_deg: 0.3
+    method: "auto"
+
   # Document illumination normalization (v0.2.0 M2 — runs AFTER denoising, BEFORE CLAHE/sharpening)
   illumination:
     enabled: false

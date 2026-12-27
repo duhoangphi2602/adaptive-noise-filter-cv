@@ -32,7 +32,7 @@ def render_image_export_bar(
         file_name=f"{filename_stem}.png",
         mime="image/png",
         key=f"{key_prefix}_dl_png",
-        use_container_width=True,
+        width="stretch",
     )
     c2.download_button(
         label="Download JPG",
@@ -40,7 +40,7 @@ def render_image_export_bar(
         file_name=f"{filename_stem}.jpg",
         mime="image/jpeg",
         key=f"{key_prefix}_dl_jpg",
-        use_container_width=True,
+        width="stretch",
     )
     c3.download_button(
         label="Download PDF",
@@ -48,7 +48,7 @@ def render_image_export_bar(
         file_name=f"{filename_stem}.pdf",
         mime="application/pdf",
         key=f"{key_prefix}_dl_pdf",
-        use_container_width=True,
+        width="stretch",
     )
 
 
@@ -97,7 +97,7 @@ def render_ocr_export_bar(
         file_name=f"{filename_stem}.txt",
         mime="text/plain",
         key=f"{key_prefix}_dl_txt",
-        use_container_width=True,
+        width="stretch",
     )
     c2.download_button(
         label="Download Markdown",
@@ -105,7 +105,7 @@ def render_ocr_export_bar(
         file_name=f"{filename_stem}.md",
         mime="text/markdown",
         key=f"{key_prefix}_dl_md",
-        use_container_width=True,
+        width="stretch",
     )
     try:
         docx_bytes = build_ocr_docx_bytes(
@@ -129,7 +129,7 @@ def render_ocr_export_bar(
             file_name=f"{filename_stem}.docx",
             mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             key=f"{key_prefix}_dl_docx",
-            use_container_width=True,
+            width="stretch",
         )
     except ImportError:
         c3.caption("Word `.docx` requires `python-docx` (`uv sync --extra demo`).")
@@ -151,7 +151,7 @@ def render_benchmark_export_bar(
             file_name="benchmark_report.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             key=f"{key_prefix}_dl_xlsx",
-            use_container_width=True,
+            width="stretch",
         )
     except ImportError:
         c1.caption("Excel `.xlsx` requires `openpyxl` (`uv sync --extra demo`).")
@@ -162,7 +162,7 @@ def render_benchmark_export_bar(
         file_name="benchmark_report.csv",
         mime="text/csv",
         key=f"{key_prefix}_dl_csv",
-        use_container_width=True,
+        width="stretch",
     )
     c3.download_button(
         label="Download JSON",
@@ -170,5 +170,5 @@ def render_benchmark_export_bar(
         file_name="benchmark_report.json",
         mime="application/json",
         key=f"{key_prefix}_dl_json",
-        use_container_width=True,
+        width="stretch",
     )

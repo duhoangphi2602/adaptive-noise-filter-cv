@@ -14,6 +14,7 @@ from app.utils import (
     parse_benchmark_report_json,
     summarize_benchmark_takeaways,
 )
+from noise_filter_cv.metrics.ocr_eval import get_available_ocr_profiles
 
 _DEFAULT_REPORT_PATH = Path("data/outputs/benchmark_report.json")
 _BUNDLED_REPORT_PATH = (
@@ -59,8 +60,10 @@ def _default_fallback_source() -> str | None:
 def _render_ocr_language_section(ocr_by_lang: dict[str, Any]) -> None:
     st.subheader("OCR Language Breakdown (EN vs VI)")
     st.caption(
-        "Note: Default `rapidocr-onnxruntime` uses `PP-OCRv4 ch`, which reads English Latin text "
-        "accurately (`EN`) but often drops Vietnamese tone/vowel diacritics (`VI`)."
+        "Note: Default `ch_v4` (`PP-OCRv4 ch`) reads English Latin text accurately (`EN`) but "
+        "often drops Vietnamese tone/vowel diacritics (`VI`). Select `vi_v6` (`PP-OCRv6 vi`) in "
+        "the OCR Model Profile selector or run CLI with `--ocr-profile vi_v6` for "
+        "diacritic-accurate Vietnamese OCR."
     )
 
     col_en, col_vi = st.columns(2)
@@ -91,7 +94,7 @@ def _render_ocr_language_section(ocr_by_lang: dict[str, Any]) -> None:
                 ]
                 st.dataframe(
                     rows,
-                    use_container_width=True,
+                    width="stretch",
                     hide_index=True,
                     column_config={
                         "method": st.column_config.TextColumn("Method"),
@@ -204,7 +207,7 @@ def _render_benchmark_visualizations(
             title=f"{_METRIC_LABELS.get(selected_metric, selected_metric)} ({selected_group})",
         )
         fig.update_layout(xaxis_tickangle=-25, legend_title_text="Method")
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
     if isinstance(ocr_by_language, dict) and ocr_by_language:
         _render_ocr_language_section(ocr_by_language)
@@ -212,7 +215,7 @@ def _render_benchmark_visualizations(
     st.subheader(f"Results Table ({len(filtered)} rows)")
     st.dataframe(
         filtered,
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
         column_config={
             "scenario": st.column_config.TextColumn("Scenario"),
@@ -264,6 +267,19 @@ def render(config_path: str = "configs/default.yaml") -> None:
                 else (ocr_err or "OCR evaluator is unavailable.")
             ),
         )
+        profiles = get_available_ocr_profiles()
+        selected_bench_profile = str(
+            st.selectbox(
+                "OCR Profile",
+                options=["ch_v4", "vi_v6"],
+                index=0,
+                format_func=lambda opt: str(profiles.get(opt, {}).get("label", opt)),
+                key="bench_ocr_profile",
+                disabled=not ocr_available,
+                label_visibility="collapsed",
+                help="Select OCR recognition profile for the in-app quick benchmark.",
+            )
+        )
         if not ocr_available:
             st.caption("`[ocr]` extra unavailable; quick run uses PSNR/SSIM/Latency only.")
     with ctrl_btn:
@@ -271,16 +287,23 @@ def render(config_path: str = "configs/default.yaml") -> None:
         run_quick_clicked = st.button(
             "Run Quick In-App Benchmark",
             key="bench_run_quick",
-            use_container_width=True,
+            width="stretch",
             help="Execute a quick synthetic benchmark in a temporary directory without altering repo files.",
         )
 
     if run_quick_clicked:
         with st.spinner("Running quick synthetic benchmark in temporary workspace..."):
-            inapp_report, inapp_err = run_quick_inapp_benchmark(
-                config_path=config_path,
-                with_ocr=bool(run_with_ocr),
-            )
+            if selected_bench_profile == "ch_v4":
+                inapp_report, inapp_err = run_quick_inapp_benchmark(
+                    config_path=config_path,
+                    with_ocr=bool(run_with_ocr),
+                )
+            else:
+                inapp_report, inapp_err = run_quick_inapp_benchmark(
+                    config_path=config_path,
+                    with_ocr=bool(run_with_ocr),
+                    ocr_profile=selected_bench_profile,
+                )
         if inapp_err is not None or inapp_report is None:
             st.error(inapp_err or "In-app quick benchmark failed.")
             return
@@ -370,7 +393,14 @@ def render(config_path: str = "configs/default.yaml") -> None:
     m1.metric("Schema Version", str(report.get("schema_version", "unknown")))
     m2.metric("Seed", str(report.get("seed", "-")))
     m3.metric("Quick Mode", str(report.get("quick", False)))
-    m4.metric("OCR Engine", str(report.get("ocr_engine") or "off"))
+    ocr_engine_val = report.get("ocr_engine")
+    ocr_profile_val = report.get("ocr_profile")
+    ocr_display = (
+        f"{ocr_engine_val} ({ocr_profile_val})"
+        if ocr_engine_val and ocr_profile_val
+        else str(ocr_engine_val or "off")
+    )
+    m4.metric("OCR Engine", ocr_display)
 
     eval_imgs = report.get("eval_images", [])
     eval_docs = report.get("eval_document_images", [])

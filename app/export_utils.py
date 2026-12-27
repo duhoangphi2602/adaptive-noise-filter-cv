@@ -3,6 +3,8 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
+import zipfile
 from typing import Any
 
 import numpy as np
@@ -36,6 +38,112 @@ def encode_image_pdf(image: np.ndarray, resolution: float = 150.0) -> bytes:
     """Encode image as a single-page PDF using Pillow."""
     buf = io.BytesIO()
     _to_pil_rgb(image).save(buf, format="PDF", resolution=float(resolution))
+    return buf.getvalue()
+
+
+def encode_multipage_pdf(images: list[np.ndarray], *, resolution: float = 150.0) -> bytes:
+    """Encode a non-empty list of images into a multi-page PDF via Pillow."""
+    if not images:
+        raise ValueError("images must be non-empty to encode a multi-page PDF.")
+    if float(resolution) <= 0.0:
+        raise ValueError(f"resolution must be > 0, got {resolution}")
+
+    pil_pages = [_to_pil_rgb(img) for img in images]
+    buf = io.BytesIO()
+    first, rest = pil_pages[0], pil_pages[1:]
+    first.save(
+        buf,
+        format="PDF",
+        resolution=float(resolution),
+        save_all=True,
+        append_images=rest,
+    )
+    return buf.getvalue()
+
+
+def _sanitize_archive_stem(raw_stem: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", str(raw_stem)).strip("._-")
+    return cleaned or "page"
+
+
+def build_batch_zip_bytes(
+    items: list[dict[str, Any]],
+    *,
+    include_ocr_md: bool = True,
+) -> bytes:
+    """Build a ZIP archive containing denoised PNGs, optional OCR TXT/MD files, and manifest.json."""
+    if not items:
+        raise ValueError("items must be non-empty to build a batch ZIP archive.")
+
+    buf = io.BytesIO()
+    combined_sections: list[str] = []
+    manifest_pages: list[dict[str, Any]] = []
+
+    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for idx, item in enumerate(items, start=1):
+            image = item["image"]
+            raw_stem = item.get("stem") or item.get("source_name") or f"page_{idx:03d}"
+            safe_stem = _sanitize_archive_stem(str(raw_stem))
+
+            img_rel = f"images/{idx:03d}_{safe_stem}.png"
+            zf.writestr(img_rel, encode_image_png(image))
+
+            ocr_text = item.get("ocr_text")
+            ocr_txt_rel: str | None = None
+            ocr_md_rel: str | None = None
+
+            if ocr_text is not None:
+                ocr_str = str(ocr_text)
+                ocr_txt_rel = f"ocr/{idx:03d}_{safe_stem}.txt"
+                zf.writestr(ocr_txt_rel, ocr_str.encode("utf-8"))
+
+                label = str(item.get("label") or item.get("source_name") or safe_stem)
+                combined_sections.append(f"=== [{idx:03d}] {label} ===\n{ocr_str}")
+
+                if include_ocr_md:
+                    ocr_md_rel = f"ocr/{idx:03d}_{safe_stem}.md"
+                    md_report = build_ocr_markdown_report(
+                        title=f"Batch Page {idx:03d}: {label}",
+                        after_text=ocr_str,
+                        after_conf=item.get("ocr_conf"),
+                        detected_noises=item.get("detected_noises"),
+                        applied_filters=item.get("applied_filters"),
+                        latency_ms=item.get("latency_ms"),
+                    )
+                    zf.writestr(ocr_md_rel, md_report.encode("utf-8"))
+
+            manifest_pages.append(
+                {
+                    "index": idx,
+                    "source_name": item.get("source_name"),
+                    "page_index": item.get("page_index", idx),
+                    "label": item.get("label") or safe_stem,
+                    "stem": safe_stem,
+                    "image_path": img_rel,
+                    "ocr_txt_path": ocr_txt_rel,
+                    "ocr_md_path": ocr_md_rel,
+                    "ocr_conf": item.get("ocr_conf"),
+                    "detected_noises": item.get("detected_noises"),
+                    "applied_filters": item.get("applied_filters"),
+                    "latency_ms": item.get("latency_ms"),
+                    "deskew_angle_deg": item.get("deskew_angle_deg"),
+                    "perspective_applied": item.get("perspective_applied"),
+                }
+            )
+
+        if combined_sections:
+            zf.writestr(
+                "ocr/combined_ocr.txt",
+                ("\n\n".join(combined_sections) + "\n").encode("utf-8"),
+            )
+
+        manifest = {
+            "count": len(items),
+            "has_ocr": bool(combined_sections),
+            "pages": manifest_pages,
+        }
+        zf.writestr("manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False).encode("utf-8"))
+
     return buf.getvalue()
 
 

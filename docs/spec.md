@@ -1,6 +1,6 @@
 # Đặc tả Kỹ thuật Module & API (`docs/spec.md`)
 
-Tài liệu này định nghĩa hợp đồng giao diện (interface contract), công thức thuật toán, kiểu dữ liệu, ánh xạ tham số với [`configs/default.yaml`](../configs/default.yaml) và các trường hợp biên (edge cases) cho `src/noise_filter_cv/` (**v0.2.0**, tương thích ngược 100% với v0.1.0).
+Tài liệu này định nghĩa hợp đồng giao diện (interface contract), công thức thuật toán, kiểu dữ liệu, ánh xạ tham số với [`configs/default.yaml`](../configs/default.yaml) và các trường hợp biên (edge cases) cho `src/noise_filter_cv/` (**v0.3.0**, tương thích ngược 100% với v0.1.0 và v0.2.0).
 
 > [!NOTE]
 > Các hằng số heuristic chưa có slide môn học local đối chiếu được đánh dấu `[NEED-COURSE-CHECK]` để Tech Lead kiểm tra lại trước khi chốt ngưỡng cuối cùng.
@@ -34,9 +34,10 @@ class PipelineResult:
   - `gaussian_mode`: Ghi đè chế độ định tuyến (`"auto"`, `"wiener"`, `"bilateral"`, `"nlm"`). Nếu `None`, đọc từ config.
   - `enable_clahe`: Ghi đè cờ bật/tắt CLAHE sau khử nhiễu (`True` / `False`). Nếu `None`, áp dụng quy tắc `clahe.mode`.
   - `return_intermediates`: Mặc định `False` (không cấp phát dict/mask trung gian, giữ nguyên chi phí v0.1.0). Khi `True`:
-    - `intermediates` chứa các key có mặt theo đúng thứ tự thực thi: `"input"`, `"burst_merged"`, `"adaptive_median"`, `"gaussian_denoised"`, `"illumination_normalized"`, `"clahe"`, `"sharpened"`, `"final"`.
+    - `intermediates` chứa các key có mặt theo đúng thứ tự thực thi: `"input"`, `"burst_merged"`, `"perspective_corrected"`, `"adaptive_median"`, `"deskewed"`, `"gaussian_denoised"`, `"illumination_normalized"`, `"clahe"`, `"sharpened"`, `"final"`.
+    - Thứ tự thực thi chuẩn trong `AdaptiveNoiseFilterPipeline.run(...)`: `burst` → `perspective` (cắt viền bàn/nền trước phân loại) → `NoiseClassifier.detect` → `adaptive_median` (xóa xung S&P trước xoay) → `deskew` → ước lượng lại `sigma` (nếu `adaptive_median` hoặc `deskew` đã chạy) → `gaussian` → `illumination` → `clahe` → `sharpening`.
     - Mọi array trong `intermediates` được khôi phục qua `_restore_output_image(..., orig_dtype, has_singleton_channel)`.
-    - `sp_mask` được gán bản sao boolean 2D `(H, W)` (chỉ `None` nếu ảnh đầu vào rỗng).
+    - `sp_mask` được gán bản sao boolean 2D `(H, W)` khớp kích thước ảnh đưa vào `NoiseClassifier` (tức sau `perspective` nếu `perspective` có hiệu lực; chỉ `None` nếu ảnh đầu vào rỗng).
     - `telemetry` chứa dict chẩn đoán:
       ```python
       {
@@ -51,12 +52,15 @@ class PipelineResult:
           "clahe_mode": str,              # "off" | "on" | "auto"
           "clahe_triggered": bool,
           "clahe_reason": str | None,     # ví dụ "override" | "manual_on" | "auto_low_brightness" | "auto_low_contrast" | "auto_low_light_ratio" | None
+          "perspective_applied": bool,    # True nếu 4-corner perspective warp được áp dụng
+          "deskew_applied": bool,         # True nếu góc nghiêng >= min_angle_deg và đã xoay
+          "deskew_angle_deg": float,      # Góc xoay hiệu chỉnh (độ; 0.0 nếu bỏ qua)
           "illumination_applied": bool,
           "step_overrides": dict[str, bool],
       }
       ```
   - `step_overrides`: `dict[str, bool] | None` cho phép bật/tắt từng bước từ UI/experiment.
-    - Tập key hợp lệ: `{"burst", "adaptive_median", "gaussian", "illumination", "clahe", "sharpening"}`.
+    - Tập key hợp lệ: `{"burst", "perspective", "adaptive_median", "deskew", "gaussian", "illumination", "clahe", "sharpening"}`.
     - Nếu truyền key ngoài tập hợp lệ: `raise ValueError(...)`.
     - Hành vi khi giá trị là `False`: bỏ qua bước tương ứng dù config/detector bật.
     - Hành vi khi giá trị là `True`: ép chạy bước tương ứng (với `"burst"` vẫn yêu cầu `len(frames) >= 2` và là `list`).
@@ -85,6 +89,8 @@ Thứ tự ưu tiên quyết định `clahe_active`:
 | `--clahe` | Không | Cờ bật CLAHE sau khử nhiễu |
 | `--burst` | Không | Coi các ảnh trong thư mục `--input` là 1 chuỗi burst |
 | `--illumination` | Không | Bật chuẩn hóa ánh sáng nền (M2) |
+| `--perspective` | Không | Bật nắn phối cảnh 4 góc (`correct_perspective`) trước khi phân loại nhiễu |
+| `--deskew` | Không | Bật căn thẳng trang nghiêng (`deskew_document`, `±15°`) sau bước khử xung |
 | `--clahe-mode` | Không | `off \| on \| auto` |
 
 ---
@@ -166,7 +172,59 @@ Trên ảnh grayscale `G` chuẩn thang `0–255` (`float32`):
 
 ## 3. Module `preprocessing/` & `postprocessing/`
 
-### 3.1. `preprocessing/illumination.py` (M2 — Mới)
+### 3.1. `preprocessing/geometry.py` (v0.3.0 — Mới)
+
+Cung cấp các phép biến đổi hình học cổ điển (Classical DIP) hoạt động độc lập với `float32 [0, 1]` nội bộ và khôi phục nguyên `orig_dtype` (`uint8` | `float32`) cùng layout 2D / `(H, W, 1)` / 3D BGR ở đầu ra.
+
+**Chữ ký công khai:**
+```python
+def estimate_skew_angle(
+    image: np.ndarray,
+    *,
+    max_angle_deg: float = 15.0,
+    method: str = "auto",              # "auto" | "hough" | "projection" | "min_area_rect"
+) -> float
+
+def deskew_document(
+    image: np.ndarray,
+    *,
+    max_angle_deg: float = 15.0,
+    min_angle_deg: float = 0.3,
+    method: str = "auto",
+    return_angle: bool = False,
+) -> np.ndarray | tuple[np.ndarray, float]
+
+def detect_document_quad(
+    image: np.ndarray,
+    *,
+    min_area_ratio: float = 0.20,
+    canny_low: int = 50,
+    canny_high: int = 150,
+) -> np.ndarray | None                 # float32 (4, 2) theo thứ tự [TL, TR, BR, BL]
+
+def correct_perspective(
+    image: np.ndarray,
+    *,
+    min_area_ratio: float = 0.20,
+    return_applied: bool = False,
+) -> np.ndarray | tuple[np.ndarray, bool]
+```
+
+- **Quy ước dấu góc nghiêng & `deskew_document`:**
+  - Trong tọa độ ảnh (`+x` sang phải, `+y` xuống dưới), `estimate_skew_angle` trả về góc nghiêng có dấu $\theta \in [-\text{max\_angle\_deg}, +\text{max\_angle\_deg}]$ (độ): $\theta > 0$ nghĩa là dòng chữ dốc xuống bên phải (khớp xoay thuận chiều `cv2.getRotationMatrix2D(center, -theta, 1.0)`).
+  - Binarize chữ bằng `medianBlur(3×3)` + Otsu (`THRESH_BINARY_INV + THRESH_OTSU`, tự đảo cực nếu foreground > 55%).
+  - `"hough"`: giãn ngang `(max(9, w // 40), 3)` → Canny `(50, 150)` → `cv2.HoughLinesP` → trung vị có trọng số chiều dài.
+  - `"projection"`: thu nhỏ tối đa `400 px`, tìm cực đại phương sai tổng hàng (`np.var(row_sums)`) theo lưới thô `0.5°` rồi tinh chỉnh `0.1°`.
+  - `"min_area_rect"`: chuẩn hóa `(rect_w, rect_h)` của `cv2.minAreaRect` về `[-45°, 45°]`.
+  - `"auto"`: dùng `"hough"` nếu có `>= 3` đoạn thẳng hợp lệ; ngược lại fallback sang `"projection"`.
+  - `deskew_document`: nếu `abs(angle) < min_angle_deg` hoặc vượt `max_angle_deg` thì trả về bản sao nguyên gốc (và `0.0`); ngược lại xoay bằng `cv2.warpAffine(..., cv2.getRotationMatrix2D(center, angle, 1.0), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT, borderValue=perimeter_median)` dùng trung vị viền ngoài `1 px` để tránh vệt đen ở góc.
+- **`detect_document_quad` & `correct_perspective`:**
+  - Bảo vệ S&P bằng `medianBlur(5×5)` → `GaussianBlur(5×5)` → Canny → `MORPH_CLOSE(5×5)` → `findContours(RETR_EXTERNAL)`.
+  - Kiểm tra tối đa 10 contour lớn nhất (`area >= min_area_ratio * H * W`), xấp xỉ đa giác `approxPolyDP(..., 0.02 * peri, True)` gồm đúng 4 đỉnh lồi, độ dài mỗi cạnh `>= 16 px`, loại bỏ khung trùng toàn ảnh (`>= 0.985 * H * W` sát mép `<= 2.5 px`).
+  - **Bộ lọc bảng/khung nội bộ trên giấy trắng:** loại bỏ tứ giác ứng viên nếu `>= 85%` pixel bên ngoài tứ giác (sau giãn nhẹ mask) là nền giấy sáng đồng nhất (`>= 235` và `std < 12.0`).
+  - Nếu `quad is None`: fallback an toàn trả về bản sao nguyên gốc (`applied=False`). Nếu tìm thấy: tính kích thước đích `(dst_w, dst_h)` theo cạnh đối lớn nhất và biến đổi phối cảnh qua `cv2.getPerspectiveTransform` + `cv2.warpPerspective(..., INTER_CUBIC, BORDER_REPLICATE)`.
+
+### 3.2. `preprocessing/illumination.py` (M2)
 
 **Chữ ký hàm:**
 ```python
@@ -196,11 +254,11 @@ def normalize_illumination(
 - **Ảnh màu BGR `(H, W, 3)`:** chuyển sang không gian `LAB` (`cv2.COLOR_BGR2LAB` trên `float32 [0, 1]`, OpenCV trả `L ∈ [0, 100]`), chuẩn hóa `L / 100.0` bằng công thức 2D trên, nhân lại `100.0` và chuyển `cv2.COLOR_LAB2BGR`, clip `[0.0, 1.0]` để **bảo toàn màu mực / con dấu**.
 - **Edge case ảnh nhỏ:** nếu `min(H, W) < 5`, bỏ qua và trả về bản sao.
 
-### 3.2. `preprocessing/clahe.py` (Đã có)
+### 3.3. `preprocessing/clahe.py` (Đã có)
 - Hàm `apply_clahe(image, clip_limit=2.0, tile_grid_size=(8, 8))` nhận `uint8` (2D gray hoặc 3D BGR, cân bằng kênh `L` trong không gian màu `LAB`).
 - Trong Pipeline, `apply_clahe` chạy qua adapter `float32 [0, 1] -> uint8 -> float32 [0, 1]` ở bước **tùy chọn sau khử nhiễu** (và sau M2 nếu M2 bật).
 
-### 3.3. `postprocessing/sharpening.py` (Đã có)
+### 3.4. `postprocessing/sharpening.py` (Đã có)
 - **`sharpen_image(image, method="unsharp_mask", amount=1.2, radius=1.0, threshold=2)`**
   - Hỗ trợ `"unsharp_mask"` (Soft Coring theo `threshold / 255.0` để không khuếch đại nhiễu ở vùng phẳng) và `"laplacian"`.
 
@@ -227,9 +285,16 @@ Giữ nguyên 100% chữ ký và hợp đồng v0.1.0 (nhận/trả `float32 [0,
 - `compute_ssim(clean: np.ndarray, denoised: np.ndarray) -> float`
 - `measure_latency(fn, *args, warmup: int = 1, repeats: int = 5, **kwargs) -> dict[str, float]`
 
-### 5.2. `metrics/ocr_eval.py` (M4 — Mới)
+### 5.2. `metrics/ocr_eval.py` (M4 & v0.3.0 Multi-Profile OCR)
 
 - **Lazy Import Guard:** không import `rapidocr_onnxruntime` ở top-level module; chỉ import khi khởi tạo `OcrEvaluator` để `import noise_filter_cv.metrics.ocr_eval` và bộ unit test lõi chạy bình thường khi chưa cài `[ocr]`. Khi thiếu gói, raise `ImportError("Optional dependency 'rapidocr-onnxruntime' is not installed. Run: uv sync --extra ocr")`.
+- **Hồ sơ mô hình OCR (`OCR_MODEL_PROFILES`, mới ở v0.3.0):**
+  - `"ch_v4"` *(mặc định)*: `PP-OCRv4 ch` đóng gói sẵn trong `rapidocr-onnxruntime` (tiếng Anh & tiếng Trung, không cần tải thêm). Alias: `"default"`, `"ch"`.
+  - `"vi_v6"`: `PP-OCRv6 vi` (`rec_vi.onnx`, ~21.3 MB, Apache-2.0) hỗ trợ đầy đủ 146 ký tự & dấu thanh/dấu mũ tiếng Việt. Alias: `"vi"`.
+  - Hàm trợ giúp:
+    - `normalize_ocr_profile(model_profile: str) -> str` (chuẩn hóa alias hoặc raise `TypeError` / `ValueError`).
+    - `get_available_ocr_profiles() -> dict[str, dict[str, Any]]` (trả về bản sao sâu metadata các profile).
+    - `resolve_ocr_model_paths(model_profile: str = "ch_v4", *, rec_model_path: str | Path | None = None, rec_keys_path: str | Path | None = None, model_cache_dir: str | Path | None = None, auto_download: bool = True) -> tuple[Path | None, Path | None]`: kiểm tra đường dẫn tường minh, hoặc tra cứu cache (`NOISE_FILTER_CV_OCR_CACHE_DIR` / `~/.cache/noise_filter_cv/ocr_models`), xác thực SHA-256 trước khi dùng và tải nguyên tử (temp file + kiểm tra kích thước/SHA-256 + `os.replace`) khi `auto_download=True`.
 - **Kiểu dữ liệu & Hàm:**
   ```python
   @dataclass(frozen=True)
@@ -245,43 +310,52 @@ Giữ nguyên 100% chữ ký và hợp đồng v0.1.0 (nhận/trả `float32 [0,
   - `normalize_ocr_text(text: str, *, lowercase: bool = False) -> str`: chuẩn hóa Unicode `NFC`, gom khoảng trắng thừa về 1 space, strip đầu/cuối.
   - `compute_cer(reference: str, hypothesis: str, *, normalize: bool = True) -> float`: khoảng cách Levenshtein mức ký tự chia cho `max(1, len(ref))` (`0.0` nếu cả hai rỗng).
   - `compute_wer(reference: str, hypothesis: str, *, normalize: bool = True) -> float`: khoảng cách Levenshtein mức từ (tách theo whitespace) chia cho `max(1, len(ref_words))`.
-  - `diff_ocr_texts(before: str, after: str) -> list[dict[str, str]]`: trả về danh sách token diff `{"op": "equal" | "replace" | "delete" | "insert", "before": str, "after": str}` dùng `difflib.SequenceMatcher` (tái sử dụng cho Tab 1 của M5).
+  - `diff_ocr_texts(before: str, after: str) -> list[dict[str, str]]`: trả về danh sách token diff `{"op": "equal" | "replace" | "delete" | "insert", "before": str, "after": str}` dùng `difflib.SequenceMatcher` (tái sử dụng cho Tab 1 & Tab 2).
   - `class OcrEvaluator`:
-    - `__init__(self) -> None` (lazy load `RapidOCR()`)
+    - `__init__(self, model_profile: str = "ch_v4", *, rec_model_path: str | Path | None = None, rec_keys_path: str | Path | None = None, model_cache_dir: str | Path | None = None, auto_download: bool = True) -> None` (lazy load `RapidOCR(**engine_kwargs)`)
+    - Thuộc tính `self.model_profile: str`
     - `run_ocr(self, image: np.ndarray) -> tuple[str, float, list[dict[str, Any]]]` (nhận `uint8` hoặc `float32 [0, 1]`, sắp xếp box đọc theo thứ tự hàng từ trên xuống dưới, trái sang phải)
     - `evaluate(self, image: np.ndarray, ground_truth: str) -> OcrEvaluationResult`
 
-### 5.3. Cấu trúc Optional Extras trong `pyproject.toml` (Không phá vỡ CI)
+### 5.3. `metrics/benchmark.py` (`--ocr-profile`)
 
-Giữ nguyên 100% `[project.dependencies]` và `[project.optional-dependencies.dev]`. Khi sang Phase 2 và Phase 3, bổ sung 2 nhóm tách biệt:
+- `run_benchmark(raw_dir, output_dir, config_path, seed=42, quick=False, doc_dir=None, with_ocr=False, ocr_profile="ch_v4") -> dict[str, Any]`
+- CLI `python -m noise_filter_cv.metrics.benchmark` hỗ trợ thêm `--ocr-profile {ch_v4, vi_v6}` (mặc định `"ch_v4"`). Khi `with_ocr=True`, ghi nhận `"ocr_profile"` vào `benchmark_report.json` và header của `benchmark_report.md`.
+
+### 5.4. Cấu trúc Optional Extras trong `pyproject.toml` (Không phá vỡ CI)
+
+Giữ nguyên 100% `[project.dependencies]` và `[project.optional-dependencies.dev]`. Các nhóm optional extras tách biệt:
 
 ```toml
 [project.optional-dependencies]
 dev = [
-    # giữ nguyên v0.1.0
+    # giữ nguyên core + dev tools
 ]
 ocr = [
     "rapidocr-onnxruntime>=1.3.0",
 ]
 demo = [
-    "streamlit>=1.38.0",
+    "streamlit>=1.50.0",
     "plotly>=5.22.0",
     "pillow>=10.0.0",
+    "python-docx>=1.1.0",
+    "openpyxl>=3.1.0",
+    "pypdfium2>=4.30.0",
 ]
 ```
 
 **Đảm bảo tương thích với `.github/workflows/ci.yml`:**
 - Job `lint-and-test` chạy `uv sync --locked --extra dev`, `uv export --no-hashes --no-emit-project --no-dev -o requirements.txt` và `--extra dev -o requirements-dev.txt`.
 - Vì `[ocr]` và `[demo]` là optional extras tách riêng:
-  - `requirements.txt` (core) và `requirements-dev.txt` (dev) **không bị phình** bởi `onnxruntime` hay `streamlit`.
-  - Khi thêm `[ocr]`/`[demo]` ở Phase 2/3, bắt buộc chạy `uv lock` và export lại nếu `uv.lock` thay đổi để bước `git diff --exit-code requirements.txt requirements-dev.txt` tiếp tục pass xanh.
-  - Docker build hiện tại cài `.[dev]` vẫn build nhanh và không cần tải model OCR lúc build CI.
+  - `requirements.txt` (core) và `requirements-dev.txt` (dev) **không bị phình** bởi `onnxruntime`, `streamlit`, hay `pypdfium2`.
+  - `requirements-cloud.txt` được export riêng bằng `--no-dev --extra ocr --extra demo` để phục vụ đồng bộ triển khai Cloud.
+  - Khi thay đổi version hoặc optional extras, bắt buộc chạy `uv lock` và export lại `requirements*.txt` để `git diff --exit-code requirements.txt requirements-dev.txt requirements-cloud.txt` pass 100%.
 
 ---
 
-## 6. Mở rộng cấu hình dự kiến cho `configs/default.yaml` (Phase 1)
+## 6. Mở rộng cấu hình trong `configs/default.yaml` (v0.2.0 & v0.3.0)
 
-Tất cả khóa hiện có của v0.1.0 được giữ nguyên 100%. Các khóa mới thêm ở Phase 1:
+Tất cả khóa hiện có của v0.1.0 được giữ nguyên 100%. Các khóa mở rộng từ v0.2.0 và v0.3.0 (`perspective` & `deskew` mặc định `enabled: false` để bảo toàn 100% hành vi mặc định trước đó):
 
 ```yaml
 classifier:
@@ -301,6 +375,16 @@ classifier:
     max_saturated_ratio: 0.85
 
 preprocessing:
+  perspective:
+    enabled: false
+    min_area_ratio: 0.20
+
+  deskew:
+    enabled: false
+    max_angle_deg: 15.0
+    min_angle_deg: 0.3
+    method: "auto"
+
   illumination:
     enabled: false
     method: "morphology_divide"  # morphology_divide | gaussian_divide
@@ -332,3 +416,4 @@ postprocessing:
 5. **Chuỗi Burst không đồng nhất / không đủ frame:** `< min_frames` tự hạ cấp về single-frame (`burst_fallback_single_frame`); khác shape giữa các frame → `raise ValueError`.
 6. **Gọi `run(..., step_overrides={"unknown": True})`:** `raise ValueError` ngay đầu hàm thay vì âm thầm bỏ qua.
 7. **Thiếu gói `[ocr]` khi import `noise_filter_cv`:** không bao giờ gây `ImportError` cho các module lõi hay CLI cơ bản.
+8. **Hình học (`perspective` & `deskew`) trên ảnh không có khung trang / ảnh quá nhỏ / bảng trên giấy trắng:** `estimate_skew_angle` trả về `0.0` nếu `min(H, W) < 16` hoặc ảnh hằng số; `detect_document_quad` trả về `None` nếu `min(H, W) < 32`, không có contour 4 góc rõ ràng, hoặc contour nằm bên trong lề giấy trắng đồng nhất (như trang có bảng số liệu `doc_en_table_04`), đảm bảo `correct_perspective` fallback giữ nguyên ảnh gốc.

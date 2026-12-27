@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import gc
+import io
 import json
 from pathlib import Path
 from typing import Any
@@ -8,6 +9,7 @@ from typing import Any
 import cv2
 import numpy as np
 import pytest
+from PIL import Image, ImageDraw
 
 st = pytest.importorskip("streamlit")
 
@@ -15,11 +17,17 @@ from streamlit.testing.v1 import AppTest
 
 import app.components.ocr_diff as ocr_diff_mod
 import app.state as state_mod
+import app.tabs.batch_studio as batch_tab_mod
 import app.tabs.benchmark_viewer as bench_tab_mod
 import app.tabs.burst_lab as burst_lab_mod
 import app.tabs.studio_xray as studio_xray_mod
 from app.state import get_pipeline, run_quick_inapp_benchmark
-from app.utils import find_text_focus_roi
+from app.utils import (
+    find_bottom_text_roi,
+    find_paper_background_roi,
+    find_text_focus_roi,
+    find_top_text_roi,
+)
 from noise_filter_cv import AdaptiveNoiseFilterPipeline
 
 _APP_MAIN = Path(__file__).resolve().parents[1] / "app" / "main.py"
@@ -64,7 +72,7 @@ def test_app_initial_load_smoke_and_cached_config_immutability() -> None:
     at.run()
 
     assert len(at.exception) == 0
-    assert len(at.tabs) == 3
+    assert len(at.tabs) == 4
 
     # Tab 1: Default Demo preset + Hero images + X-Ray metrics & telemetry
     assert at.selectbox(key="studio_preset").value == "Demo: Mixed Noise + Shadow"
@@ -89,6 +97,11 @@ def test_app_initial_load_smoke_and_cached_config_immutability() -> None:
     # Tab 3: Benchmark Viewer (uses local or bundled v0.2.0 report)
     t2_metrics = {m.label: m.value for m in at.tabs[2].metric}
     assert t2_metrics["Schema Version"] == "0.2.0"
+
+    # Tab 4: Batch & Multi-Page PDF empty state
+    assert at.selectbox(key="batch_pdf_dpi").value == 200
+    assert at.button(key="batch_run_btn").proto.disabled is True
+    assert any("Process Batch" in info.value for info in at.tabs[3].info)
 
     # Cached pipeline config must never be mutated in-place by UI clahe.mode="auto"
     cached_pipeline = get_pipeline("configs/default.yaml")
@@ -227,41 +240,66 @@ def test_tab1_studio_xray_degradation_overrides_modes_loupe_and_ocr(
         at.selectbox(key=f"studio_step_{step}").select("Auto")
     at.run()
 
-    # Quick ROI Jump buttons + stable Loupe ROI across noise slider edits + patch sizes
-    at.button(key="studio_loupe_btn_header").click()
-    at.run()
-    assert at.slider(key="studio_loupe_x").value == 35
-    assert at.slider(key="studio_loupe_y").value == 15
+    # Hero Preview segmented control: Side-by-Side <-> Split Comparison
+    hero_toggle = at.segmented_control(key="studio_hero_view_mode")
+    assert hero_toggle.value == "Side-by-Side"
+    hero_toggle.select("Split Comparison").run()
+    assert len(at.exception) == 0
+    assert at.segmented_control(key="studio_hero_view_mode").value == "Split Comparison"
+    hero_toggle.select("Side-by-Side").run()
+    assert len(at.exception) == 0
 
-    at.button(key="studio_loupe_btn_mid").click()
+    # Content-aware Quick ROI Jump buttons + stable Loupe ROI + flexible patch sizes & 2x/4x zoom
+    at.button(key="studio_loupe_btn_top").click()
     at.run()
-    assert (at.slider(key="studio_loupe_x").value, at.slider(key="studio_loupe_y").value) == (25, 50)
+    assert len(at.exception) == 0
+    top_x, top_y = at.slider(key="studio_loupe_x").value, at.slider(key="studio_loupe_y").value
+    assert 0 <= top_y <= 50
 
-    at.button(key="studio_loupe_btn_lower").click()
+    at.button(key="studio_loupe_btn_bottom").click()
     at.run()
-    assert (at.slider(key="studio_loupe_x").value, at.slider(key="studio_loupe_y").value) == (75, 80)
+    assert len(at.exception) == 0
+    bot_x, bot_y = at.slider(key="studio_loupe_x").value, at.slider(key="studio_loupe_y").value
+    assert 50 <= bot_y <= 100
+    assert (top_x, top_y) != (bot_x, bot_y)
+
+    at.button(key="studio_loupe_btn_paper").click()
+    at.run()
+    assert len(at.exception) == 0
+    assert any("mostly blank background" in info.value for info in at.tabs[0].info)
 
     at.button(key="studio_loupe_btn_auto").click()
     at.run()
     assert len(at.exception) == 0
+    assert not any("mostly blank background" in info.value for info in at.tabs[0].info)
 
     at.slider(key="studio_loupe_x").set_value(42)
     at.slider(key="studio_loupe_y").set_value(68)
     at.run()
-    at.slider(key="studio_sp_ratio").set_value(0.14)
+    at.slider(key="studio_sp_ratio").set_value(0.11)
     at.slider(key="studio_gauss_sigma").set_value(25.0)
     at.run()
     assert len(at.exception) == 0
     assert at.slider(key="studio_loupe_x").value == 42
     assert at.slider(key="studio_loupe_y").value == 68
 
-    for patch_px in (32, 64, 96):
-        at.selectbox(key="studio_loupe_patch").select(patch_px)
-        at.run()
-        assert len(at.exception) == 0
-        assert any(
-            f"{patch_px}px patch" in cap for img in at.tabs[0].image for cap in img.captions
-        )
+    for patch_px, expected_zoom in ((32, 4), (64, 4), (96, 4), (128, 2), (256, 2)):
+        if str(patch_px) in at.selectbox(key="studio_loupe_patch").options:
+            at.selectbox(key="studio_loupe_patch").select(patch_px)
+            at.run()
+            assert len(at.exception) == 0
+            assert at.selectbox(key="studio_loupe_zoom").value == expected_zoom
+            assert any(
+                f"({expected_zoom}x, {patch_px}px patch)" in cap
+                for img in at.tabs[0].image
+                for cap in img.captions
+            )
+
+    at.selectbox(key="studio_loupe_zoom").select(4).run()
+    assert len(at.exception) == 0
+    assert at.selectbox(key="studio_loupe_zoom").value == 4
+    at.selectbox(key="studio_loupe_patch").select(64).run()
+    assert len(at.exception) == 0
 
     # Ground-Truth Text OCR comparison & inline diff
     at.text_area(key="studio_gt_text").set_value("INVOICE 2026 TOTAL")
@@ -289,6 +327,11 @@ def test_tab1_missing_ocr_warning_and_upload_handling(
     assert len(at.exception) == 0
     assert any("not installed" in w.value for w in at.tabs[0].warning)
 
+    # Select 128px patch on full sample, then switch to Upload Image -> clamps cleanly on 80x100 upload
+    assert "128" in at.selectbox(key="studio_loupe_patch").options
+    at.selectbox(key="studio_loupe_patch").select(128).run()
+    assert len(at.exception) == 0
+
     # Switch to Upload Image -> empty state renders cleanly and preserves controls
     at.radio(key="studio_input_source").set_value("Upload Image")
     at.run()
@@ -304,12 +347,14 @@ def test_tab1_missing_ocr_warning_and_upload_handling(
     assert len(at.exception) == 0
     assert any("Could not decode uploaded image" in e.value for e in at.tabs[0].error)
 
-    # Valid PNG -> processes cleanly
+    # Valid PNG (80x100) -> processes cleanly and clamps patch size options to [32, 64]
     at.file_uploader(key="studio_uploader").upload("valid.png", _png_bytes(), "image/png")
     at.run()
     assert len(at.exception) == 0
     assert len(at.tabs[0].error) == 0
     assert any(m.label == "Detected Noises" for m in at.tabs[0].metric)
+    assert at.selectbox(key="studio_loupe_patch").options == ["32", "64"]
+    assert at.selectbox(key="studio_loupe_patch").value == 64
 
 
 def test_tab2_burst_lab_presets_loupe_and_upload_edge_cases(
@@ -361,10 +406,11 @@ def test_tab2_burst_lab_presets_loupe_and_upload_edge_cases(
         assert "Frame #1 Conf" in t1_metrics
         assert "Final Conf" in t1_metrics
 
-    # Synchronized 4x Loupe in Tab 2
-    at.button(key="burst_loupe_btn_header").click()
+    # Synchronized 2x/4x Loupe in Tab 2
+    at.button(key="burst_loupe_btn_top").click()
     at.run()
-    assert (at.slider(key="burst_loupe_x").value, at.slider(key="burst_loupe_y").value) == (35, 15)
+    assert len(at.exception) == 0
+    assert 0 <= at.slider(key="burst_loupe_y").value <= 50
     for patch_px in (32, 64, 96):
         at.selectbox(key="burst_loupe_patch").select(patch_px)
         at.run()
@@ -807,28 +853,36 @@ def test_loupe_fragment_isolation_and_source_token_roi_reset(
     studio_after_init = studio_calls
     burst_after_init = burst_calls
 
-    # Loupe quick-jump buttons, patch selector, and ROI sliders run inside @st.fragment
-    at.button(key="studio_loupe_btn_header").click().run()
+    # Loupe quick-jump buttons, patch selector, zoom, and ROI sliders run inside @st.fragment
+    assert last_studio_result is not None
+    expected_top = find_top_text_roi(last_studio_result.image, patch_px=64)
+    at.button(key="studio_loupe_btn_top").click().run()
     assert len(at.exception) == 0
-    assert (at.slider(key="studio_loupe_x").value, at.slider(key="studio_loupe_y").value) == (35, 15)
+    assert (at.slider(key="studio_loupe_x").value, at.slider(key="studio_loupe_y").value) == expected_top
 
-    at.button(key="studio_loupe_btn_mid").click().run()
+    expected_bot = find_bottom_text_roi(last_studio_result.image, patch_px=64)
+    at.button(key="studio_loupe_btn_bottom").click().run()
     assert len(at.exception) == 0
-    assert (at.slider(key="studio_loupe_x").value, at.slider(key="studio_loupe_y").value) == (25, 50)
+    assert (at.slider(key="studio_loupe_x").value, at.slider(key="studio_loupe_y").value) == expected_bot
 
-    at.button(key="studio_loupe_btn_lower").click().run()
+    expected_paper = find_paper_background_roi(last_studio_result.image, patch_px=64)
+    at.button(key="studio_loupe_btn_paper").click().run()
     assert len(at.exception) == 0
-    assert (at.slider(key="studio_loupe_x").value, at.slider(key="studio_loupe_y").value) == (75, 80)
+    assert (at.slider(key="studio_loupe_x").value, at.slider(key="studio_loupe_y").value) == expected_paper
 
     at.button(key="studio_loupe_btn_auto").click().run()
     assert len(at.exception) == 0
 
-    for patch_px in (32, 96, 64):
-        at.selectbox(key="studio_loupe_patch").select(patch_px).run()
-        assert len(at.exception) == 0
-        assert any(
-            f"{patch_px}px patch" in cap for img in at.tabs[0].image for cap in img.captions
-        )
+    for patch_px, expected_zoom in ((32, 4), (128, 2), (64, 4)):
+        if str(patch_px) in at.selectbox(key="studio_loupe_patch").options:
+            at.selectbox(key="studio_loupe_patch").select(patch_px).run()
+            assert len(at.exception) == 0
+            assert at.selectbox(key="studio_loupe_zoom").value == expected_zoom
+            assert any(
+                f"({expected_zoom}x, {patch_px}px patch)" in cap
+                for img in at.tabs[0].image
+                for cap in img.captions
+            )
 
     at.slider(key="studio_loupe_x").set_value(42).run()
     at.slider(key="studio_loupe_y").set_value(68).run()
@@ -947,3 +1001,191 @@ def test_export_and_quick_copy_controls_across_all_three_tabs(
     # Tab 3: Benchmark (Excel/CSV/JSON)
     tab3_dl = {b.label for b in at.tabs[2].get("download_button")}
     assert {"Download Excel (.xlsx)", "Download CSV", "Download JSON"}.issubset(tab3_dl)
+
+
+def test_get_ocr_evaluator_no_negative_caching_on_transient_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Transient failure while loading vi_v6 must not be cached by @st.cache_resource."""
+    import noise_filter_cv.metrics.ocr_eval as ocr_eval_mod
+
+    state_mod._load_ocr_evaluator.clear()
+    attempts = 0
+
+    class _TransientOcrEvaluator:
+        def __init__(self, model_profile: str = "ch_v4", **kwargs: Any) -> None:
+            nonlocal attempts
+            _ = kwargs
+            attempts += 1
+            if model_profile == "vi_v6" and attempts == 1:
+                raise RuntimeError("transient network timeout")
+            self.model_profile = model_profile
+
+    monkeypatch.setattr(ocr_eval_mod, "OcrEvaluator", _TransientOcrEvaluator)
+
+    first_eval, first_err = state_mod.get_ocr_evaluator("vi_v6")
+    assert first_eval is None
+    assert first_err is not None and "transient network timeout" in first_err
+    assert attempts == 1
+
+    # Second call retries and succeeds, then third call uses cached resource
+    second_eval, second_err = state_mod.get_ocr_evaluator("vi_v6")
+    assert second_eval is not None and second_err is None
+    assert second_eval.model_profile == "vi_v6"
+    assert attempts == 2
+
+    third_eval, third_err = state_mod.get_ocr_evaluator("vi_v6")
+    assert third_eval is second_eval and third_err is None
+    assert attempts == 2
+    state_mod._load_ocr_evaluator.clear()
+
+
+def test_tab1_ocr_model_profile_selector_vi_v6_and_offline_warning(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Tab 1 OCR Model Profile selector switches between ch_v4 and vi_v6 and handles failures."""
+    ocr_diff_mod._run_cached_ocr.clear()
+
+    class _ProfileAwareFakeOcr:
+        def __init__(self, profile: str) -> None:
+            self.profile = profile
+            self.calls = 0
+
+        def run_ocr(self, image: np.ndarray) -> tuple[str, float, list[dict[str, Any]]]:
+            self.calls += 1
+            if self.profile == "vi_v6":
+                text = "HÓA ĐƠN BÁN LẺ TIẾNG VIỆT"
+                conf = 0.95
+            else:
+                text = "HOA DON BAN LE TIENG VIET"
+                conf = 0.78
+            return text, conf, [
+                {"text": text, "confidence": conf, "polygon": [[0, 0], [50, 0], [50, 20], [0, 20]]}
+            ]
+
+    ev_ch = _ProfileAwareFakeOcr("ch_v4")
+    ev_vi = _ProfileAwareFakeOcr("vi_v6")
+    vi_should_fail = False
+    requested_profiles: list[str] = []
+
+    def _mock_get_ocr_evaluator(model_profile: str = "ch_v4") -> tuple[Any | None, str | None]:
+        requested_profiles.append(model_profile)
+        if model_profile == "vi_v6":
+            if vi_should_fail:
+                return None, "Failed to download rec_vi.onnx offline; use ch_v4."
+            return ev_vi, None
+        return ev_ch, None
+
+    monkeypatch.setattr(ocr_diff_mod, "get_ocr_evaluator", _mock_get_ocr_evaluator)
+    monkeypatch.setattr(bench_tab_mod, "get_ocr_evaluator", _mock_get_ocr_evaluator)
+
+    at = AppTest.from_file(_APP_MAIN, default_timeout=60)
+    at.run()
+    assert len(at.exception) == 0
+
+    profile_box = at.selectbox(key="studio_ocr_model_profile")
+    assert len(profile_box.options) == 2
+    assert "PP-OCRv4" in profile_box.options[0]
+    assert "PP-OCRv6 vi" in profile_box.options[1]
+    assert profile_box.value == "ch_v4"
+    assert any("HOA DON BAN LE" in c.value for c in at.tabs[0].code)
+
+    # Switch to vi_v6 -> invokes get_ocr_evaluator(model_profile="vi_v6") & caches separately
+    profile_box.select("vi_v6").run()
+    assert len(at.exception) == 0
+    assert "vi_v6" in requested_profiles
+    assert ev_vi.calls >= 2
+    assert any("HÓA ĐƠN BÁN LẺ TIẾNG VIỆT" in c.value for c in at.tabs[0].code)
+
+    # Offline failure for vi_v6 renders friendly warning and allows fallback back to ch_v4
+    vi_should_fail = True
+    ocr_diff_mod._run_cached_ocr.clear()
+    at.toggle(key="studio_sp_overlay").set_value(True).run()
+    assert len(at.exception) == 0
+    assert any("Failed to download rec_vi.onnx" in w.value for w in at.tabs[0].warning)
+
+    at.selectbox(key="studio_ocr_model_profile").select("ch_v4").run()
+    assert len(at.exception) == 0
+    assert any("HOA DON BAN LE" in c.value for c in at.tabs[0].code)
+
+
+def _sample_pdf_bytes(num_pages: int = 2) -> bytes:
+    pages: list[Image.Image] = []
+    for idx in range(1, num_pages + 1):
+        img = Image.new("RGB", (200, 240), color=(246, 246, 246))
+        draw = ImageDraw.Draw(img)
+        draw.text((20, 40), f"PDF PAGE {idx}", fill=(15, 15, 15))
+        pages.append(img)
+    buf = io.BytesIO()
+    pages[0].save(buf, format="PDF", resolution=150.0, save_all=True, append_images=pages[1:])
+    return buf.getvalue()
+
+
+def test_tab4_batch_pdf_processing_rerun_persistence_and_missing_pypdfium2(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Tab 4 processes mixed PNG + multi-page PDF, persists across reruns, and falls back cleanly."""
+    monkeypatch.setattr(ocr_diff_mod, "get_ocr_evaluator", lambda: (_FakeOcrEvaluator(), None))
+    monkeypatch.setattr(bench_tab_mod, "get_ocr_evaluator", lambda: (_FakeOcrEvaluator(), None))
+    monkeypatch.setattr(
+        batch_tab_mod,
+        "get_ocr_evaluator",
+        lambda model_profile="ch_v4": (_FakeOcrEvaluator(), None),
+    )
+
+    at = AppTest.from_file(_APP_MAIN, default_timeout=60)
+    at.run()
+    assert len(at.exception) == 0
+
+    pdf_bytes = _sample_pdf_bytes(num_pages=2)
+    png_bytes = _png_bytes((120, 160, 3), fill=235)
+
+    at.file_uploader(key="batch_uploader").set_value(
+        [
+            ("scan.png", png_bytes, "image/png"),
+            ("bundle.pdf", pdf_bytes, "application/pdf"),
+        ]
+    )
+    at.toggle(key="batch_deskew").set_value(True)
+    at.toggle(key="batch_perspective").set_value(True)
+    at.toggle(key="batch_run_ocr").set_value(True)
+    at.run()
+    assert len(at.exception) == 0
+    assert at.button(key="batch_run_btn").proto.disabled is False
+
+    # Click Process Batch -> processes 3 total pages (1 PNG + 2 PDF pages)
+    at.button(key="batch_run_btn").click().run()
+    assert len(at.exception) == 0
+
+    t3_metrics = {m.label: m.value for m in at.tabs[3].metric}
+    assert t3_metrics["Pages Processed"] == "3"
+    assert t3_metrics["Mean OCR Conf"] != "Off / N/A"
+    assert len(at.tabs[3].dataframe) == 1
+    assert len(at.tabs[3].dataframe[0].value) == 3
+
+    dl_labels = {b.label for b in at.tabs[3].get("download_button")}
+    assert {
+        "Download Multi-Page PDF",
+        "Download Batch ZIP (PNGs + OCR TXT/MD)",
+    }.issubset(dl_labels)
+
+    # Changing Page Preview on rerun must keep session_state["batch_studio_results"] intact
+    assert "batch_studio_results" in at.session_state
+    preview_box = at.selectbox(key="batch_preview_idx")
+    assert len(preview_box.options) == 3
+    preview_box.select(2).run()
+    assert len(at.exception) == 0
+    assert "batch_studio_results" in at.session_state
+    assert {m.label: m.value for m in at.tabs[3].metric}["Pages Processed"] == "3"
+    assert len(at.tabs[3].dataframe) == 1
+    assert {
+        "Download Multi-Page PDF",
+        "Download Batch ZIP (PNGs + OCR TXT/MD)",
+    }.issubset({b.label for b in at.tabs[3].get("download_button")})
+    assert any("bundle.pdf — Page 2" in cap.value for cap in at.tabs[3].caption)
+
+    # Graceful fallback when pypdfium2 is unavailable: banner shown & PNG still processes
+    monkeypatch.setattr(batch_tab_mod, "is_pypdfium2_available", lambda: False)
+    at.run()
+    assert len(at.exception) == 0
+    assert any("pypdfium2" in w.value for w in at.tabs[3].warning)
