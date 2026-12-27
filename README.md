@@ -120,6 +120,11 @@ uv run streamlit run app/main.py
 
 *(Trên Windows PowerShell, lệnh `uv sync --locked ...` và `uv run ...` giữ nguyên cú pháp sau khi cài `uv` bằng `irm https://astral.sh/uv/install.ps1 | iex`.)*
 
+**Triển khai trên Streamlit Community Cloud:**
+- File entrypoint: `app/main.py` (tự động thêm thư mục gốc và `src/` vào `sys.path`; cấu hình headless tại `.streamlit/config.toml`).
+- Phụ thuộc Cloud: `requirements-cloud.txt` (export từ `uv.lock` với `--extra ocr --extra demo`, không sửa `requirements.txt` để giữ CI lõi nhẹ và xanh 100%). Lưu ý Streamlit Community Cloud mặc định đọc `requirements.txt`, nên khi triển khai kèm `[ocr]`/`[demo]` có thể dùng nhánh triển khai riêng sao chép `requirements-cloud.txt` thành `requirements.txt` (nếu gặp lỗi `libGL.so.1` từ `opencv-python` của `rapidocr-onnxruntime`, thêm `packages.txt` chứa `libgl1`).
+- Khi thư mục `data/raw/` hoặc `data/raw/documents/` trống (vì đã `.gitignore`), ứng dụng tự động sinh ảnh mẫu qua `ensure_sample_raw_images` / `ensure_sample_document_images`.
+
 ### Cách 2: Dùng `python -m venv` + `pip` (`requirements-dev.txt`)
 
 Phù hợp cho môi trường lõi chưa cài `uv`:
