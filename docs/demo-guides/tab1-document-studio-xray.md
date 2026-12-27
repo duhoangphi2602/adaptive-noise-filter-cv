@@ -1,9 +1,10 @@
-# Tab 1 — `Document Studio & X-Ray`: Kịch bản Demo & Use Cases chi tiết
+# Tab 1 — `Document Studio & X-Ray`: Hướng dẫn trực quan Step-by-Step, Kịch bản Demo & Use Cases
 
 Tài liệu hướng dẫn trình diễn **Tab 1 (`Document Studio & X-Ray`)** của ứng dụng **Document Denoising & X-Ray Studio** (`app/tabs/studio_xray.py`).
 
 - **Live Demo:** https://ocr-filter-studio.streamlit.app/
 - **Chạy cục bộ:** `uv run streamlit run app/main.py` *(Tab 1 là trang mặc định khi mở app)*
+- **Bản Word đầy đủ ảnh (để in / nộp báo cáo):** [`tab1-document-studio-xray.docx`](tab1-document-studio-xray.docx)
 - **Tài liệu liên quan:** [`docs/demo-guides/README.md`](README.md) · [`docs/spec.md`](../spec.md) · [`docs/demo-spec.md`](../demo-spec.md)
 
 ---
@@ -24,189 +25,230 @@ Tab 1 là phòng thí nghiệm tương tác cho **1 ảnh tài liệu (hoặc �
 
 ---
 
-## 2. Sáu Use Cases chi tiết (UC-1 → UC-6)
+## 2. Hướng dẫn cầm tay chỉ việc từng bước (Step 1 → Step 7 — Có ảnh minh họa)
+
+Mỗi bước dưới đây đều kèm **ảnh chụp thực tế từ ứng dụng** có đánh số đỏ **`①`**, **`②`**, **`③`…** khớp trực tiếp với từng thao tác bấm.
+
+### Step 1 — Mở Tab 1, chọn Preset & Nguồn ảnh
+- **Mục tiêu:** Định vị thanh điều hướng 4 trang, mở hướng dẫn nhanh (nếu cần), chọn kịch bản mẫu 1-click và nguồn ảnh.
+- **Thao tác theo số trên ảnh:**
+  - **`①`** Đảm bảo đang đứng ở mục **`Document Studio & X-Ray`** trên thanh **Top Navigation Header**.
+  - **`②`** Bấm **`> Quick Start Guide (3 Steps)`** nếu muốn mở rộng 3 bước tóm tắt (mặc định thu gọn để vùng ảnh `Before vs After` nằm sát đầu màn hình).
+  - **`③`** Bấm dropdown **`Instructor Demo Preset`** → mặc định **`Demo: Mixed Noise + Shadow`**. *(Khi chỉnh tay bất kỳ slider/công tắc nào bên dưới, ô này tự chuyển sang **`Custom`**.)*
+  - **`④`** Bấm **`Reset to Preset`** bất kỳ lúc nào để đưa toàn bộ thanh trượt về đúng giá trị ban đầu của preset.
+  - **`⑤`** Chọn **`Input Source`**: **`Sample Image`** (bộ ảnh EN/VI có sẵn, tự điền `Ground-Truth Text`) hoặc **`Upload Image`** (tải ảnh `PNG/JPG/BMP/WEBP/TIFF` của bạn).
+
+![Step 1: Mở Tab 1, chọn Preset và Nguồn ảnh](images/tab1/step01-overview-presets.png)
+
+- **Kết quả quan sát được:** Khung **`Hero Restoration Preview`** bên phải hiện ngay ảnh `Before (Input)` và `After (Restored)`, kèm dòng tóm tắt `Detected: salt_pepper, gaussian, mixed (σ=9.64) | Filters Applied (4): adaptive_median -> bilateral -> illumination_normalize -> sharpen_unsharp_mask | Latency: 467.8 ms`.
+
+---
+
+### Step 2 — Chứng minh tự bảo vệ ảnh sạch (`Clean Document — Auto-Skip`)
+- **Mục tiêu:** Chứng minh hệ thống **không lọc mù** — gặp ảnh hóa đơn sạch sẽ tự động bỏ qua mọi bộ lọc để giữ nguyên nét chữ.
+- **Thao tác:** Đổi dropdown **`Instructor Demo Preset`** sang **`Clean Document (Auto-Skip)`**, sau đó cuộn xuống khu vực **`Pipeline X-Ray & Telemetry`**.
+- **Đọc kết quả theo số trên ảnh:**
+  - **`①`** **`Detected Noises` = `clean`** (không phát hiện nhiễu xung S&P hay Gaussian).
+  - **`②`** **`Estimated Sigma` = `0.00`**.
+  - **`③`** **`Filters Run` = `0`** (`Applied Filter Order: none`, `Latency = 178.7 ms` trên lần chạy chụp ảnh).
+
+![Step 2: Chứng minh tự bảo vệ ảnh sạch (Auto-Skip)](images/tab1/step02-clean-autoskip.png)
+
+- **Câu nói gợi ý khi demo:** *"Đầu tiên em thử với hóa đơn sạch. Hệ thống nhận diện `clean`, `σ = 0.00` và tự động chạy `0` bộ lọc — tất cả 5 thẻ đều hiện `Skipped` để bảo vệ nguyên vẹn nét chữ."*
+
+---
+
+### Step 3 — Bật `Split Comparison`, `S&P Mask Overlay` & Tải ảnh phục hồi
+- **Mục tiêu:** Cho giảng viên so sánh trực tiếp trước/sau bằng thanh kéo trượt trên cùng 1 khung ảnh và nhìn rõ vùng pixel nhiễu xung bị `M1` gắn cờ.
+- **Thao tác theo số trên ảnh:**
+  - *(Trước đó chọn lại `Instructor Demo Preset` → **`Demo: Mixed Noise + Shadow`**.)*
+  - **`①`** Bấm nút **`Split Comparison`** để chuyển từ `Side-by-Side` sang khung kéo trượt.
+  - **`②`** Gạt bật công tắc **`Overlay Salt & Pepper Mask on Input`**.
+  - **`③`** Nắm kéo trực tiếp **tay cầm tròn xanh `↔`** trên ảnh (hoặc dùng phím `←`/`→`, `Home`/`End`) để trượt qua lại giữa `Before (Input — S&P mask: 21735 px)` và `After (Restored)`.
+  - **`④`** Bấm **`Download PNG`** / **`Download JPG`** / **`Download PDF`** để tải ngay ảnh đã phục hồi về máy.
+
+![Step 3: Chế độ Split Comparison, lớp phủ S&P Mask và xuất ảnh](images/tab1/step03-split-and-spmask.png)
+
+- **Kết quả quan sát được:** Ảnh `Before` hiển thị chính xác **`S&P mask: 21735 px`** các đốm nhiễu xung mà không xóa mất nét chữ; khi kéo `↔`, nền giấy bên phải sạch và sáng đều hơn rõ rệt.
+
+---
+
+### Step 4 — Soi pixel cận cảnh bằng Kính lúp thông minh (`Loupe 4x`, `128px`)
+- **Mục tiêu:** Phóng sát vào vùng nét chữ nhỏ bằng nội suy `INTER_NEAREST` để chứng minh nền giấy sạch hạt nhưng cạnh chữ vẫn sắc nét.
+- **Thao tác theo số trên ảnh:**
+  - **`①`** Cuộn xuống **`Pixel-Accurate Magnifier Loupe`**, bấm nút **`Bottom Text`** (hệ thống tự nhảy tới `ROI Center X = 13%`, `Y = 32%` theo mật độ nét chữ thực tế). *(Các nút khác: `Auto Text Focus`, `Top Text`, `Paper Background`.)*
+  - **`②`** Chọn **`Patch Size (px)` = `128`**.
+  - **`③`** Chọn **`Zoom` = `4x`** (thu hẹp vùng cắt còn một nửa theo công thức `effective_crop_px = max(16, round(patch_px * 2 / zoom_scale))`).
+  - **`④`** Quan sát khung xanh trên **`ROI Locator (77:141, 147:211)`** — khung tự thu nhỏ đúng theo vùng đang soi.
+  - **`⑤`** Đối chiếu **`Before (4x, 128px patch) · 64px view`** vs **`After (4x, 128px patch) · 64px view`**.
+
+![Step 4: Kính lúp thông minh 4x (Patch 128px, vùng 64px view)](images/tab1/step04-loupe-4x.png)
+
+- **Kết quả quan sát được:** Các hạt nhiễu muối tiêu và nhiễu hạt Gaussian dày đặc ở ảnh trái đã biến mất hoàn toàn ở ảnh phải; nền giấy mịn và cạnh ký tự vẫn giữ độ tương phản cao.
+
+---
+
+### Step 5 — Giải thích `Pipeline X-Ray & Telemetry` (Từng tầng lọc)
+- **Mục tiêu:** Minh bạch hóa lý do chạy/bỏ qua và đầu ra ảnh trung gian của từng tầng thuật toán.
+- **Thao tác & Đọc kết quả theo số trên ảnh:**
+  - **`①`** Xem 4 thẻ KPI: **`Detected Noises: salt_pepper, gaussian, mixed`**, **`Estimated Sigma: 9.64`**, **`Latency: 467.8 ms`**, **`Filters Run: 4`** (`adaptive_median → bilateral → illumination_normalize → sharpen_unsharp_mask`).
+  - **`②`** Ảnh **`1. Input (S&P mask: 21735 px)`** — đầu vào gốc kèm lớp phủ mặt nạ S&P.
+  - **`③`** Ảnh **`3. Adaptive Median (M1)`** và **`4. Gaussian Denoised`** — thấy rõ bước `M1` xóa sạch đốm trắng/đen trước khi `bilateral` làm mịn nhiễu hạt.
+  - **`④`** Hàng dưới hiển thị **`5. Illumination Norm (M2)`**, **`7. Sharpened`**, và **`Final Output`** (nền giấy đã đều sáng và sắc nét).
+
+![Step 5: Pipeline X-Ray, Stage-by-Stage Reasoning và ảnh trung gian](images/tab1/step05-xray-telemetry.png)
+
+- **Mẹo khi phản biện:** Cuộn xuống thêm 1 chút để mở **`> Pipeline Telemetry (JSON)`** nếu giảng viên muốn xem thông số kỹ thuật thô.
+
+---
+
+### Step 6 — So sánh OCR tiếng Anh (`ch_v4`), `Quick Copy` & Xuất file (`TXT`/`MD`/`DOCX`)
+- **Mục tiêu:** Chứng minh định lượng rằng khử nhiễu giúp mô hình OCR đọc chính xác hơn, sau đó sao chép hoặc tải văn bản kết quả.
+- **Thao tác & Đọc kết quả theo số trên ảnh:**
+  - **`①`** Ở mục **`OCR Comparison & Token Diff (Input vs Final)`**, kiểm tra **`OCR Model Profile`** đang là **`Default (PP-OCRv4 ch — EN/ZH)`**.
+  - **`②`** Đọc 4 chỉ số KPI:
+    - `Input Conf`: **`0.960`** → `Final Conf`: **`0.985` (`+0.025`)**
+    - `CER`: **`0.016` (`-0.016`, giảm từ `0.032` → `0.016`)**
+    - `WER`: **`0.065` (`-0.097`, giảm từ `0.161` → `0.065`)**
+  - **`③`** Xem khối **`Token Diff (Before → After)`**: tô màu và gắn ký hiệu `− / + / →` chuẩn dễ đọc giữa văn bản trước và sau lọc.
+  - **`④`** Rê chuột vào ô **`Quick Copy OCR Result`** rồi bấm biểu tượng copy để dán nhanh văn bản.
+  - **`⑤`** Bấm **`Download TXT`**, **`Download Markdown`**, hoặc **`Download Word (.docx)`** để xuất tài liệu.
+
+![Step 6: So sánh OCR tiếng Anh (ch_v4), Token Diff, Quick Copy và Export](images/tab1/step06-ocr-diff-en-export.png)
+
+---
+
+### Step 7 — Đổi sang OCR tiếng Việt có dấu (`vi_v6`) trên `doc_vi_invoice_01.png`
+- **Mục tiêu:** Chứng minh lý do cần chọn hồ sơ **`PP-OCRv6 vi`** cho tài liệu tiếng Việt thay vì mô hình mặc định `ch_v4`.
+- **Thao tác:** Cuộn lên trên → đặt **`Instructor Demo Preset` = `Clean Document (Auto-Skip)`** → đổi **`Sample Document / Image` = `doc_vi_invoice_01.png`** → cuộn xuống **`OCR Comparison & Token Diff`**.
+- **Thao tác & Đọc kết quả theo số trên ảnh:**
+  - **`①`** Đổi **`OCR Model Profile`** sang **`Vietnamese Diacritics (PP-OCRv6 vi)`**.
+  - **`②`** **`CER`** đạt **`0.082`** *(so với `0.212` khi đọc cùng ảnh này bằng `ch_v4` — giảm gần **2,6×** lỗi ký tự!)*, `Conf = 0.938`, `WER = 0.656`.
+  - **`③`** Văn bản nhận diện giữ đầy đủ dấu thanh & dấu phụ tiếng Việt: **`HÓA ĐƠNBÁNLẺ CỘNGHÒAXÃ HỘI CHỦNGHĨA VIỆTNAM Cửa hàng: Thiết bịQuang học MinhKhang Sản phẩm:Bộ lọc ánh sáng số lượng2 Tổngtiền:125.000đ`**.
+  - **`④`** Dùng **`Quick Copy OCR Result`** hoặc 3 nút tải **`TXT` / `Markdown` / `Word (.docx)`** bên dưới để lưu kết quả.
+
+![Step 7: OCR tiếng Việt có dấu bằng PP-OCRv6 vi (CER 0.082)](images/tab1/step07-ocr-vi-v6.png)
+
+---
+
+## 3. Sáu Use Cases chi tiết (UC-1 → UC-6)
 
 ### UC-1: Chứng minh tự bảo vệ ảnh sạch (`Auto-Skip`)
-- **Tình huống:** Người dùng đưa vào 1 ảnh hóa đơn sạch, không muốn bộ lọc làm nhòe nét chữ hoặc tốn tài nguyên.
-- **Thao tác:** Chọn `Instructor Demo Preset` → **`Clean Document (Auto-Skip)`**.
-- **Kết quả thực nghiệm đã kiểm chứng:**
-  - `Detected Noises`: **`clean`**
-  - `Estimated Sigma`: **`0.00`**
-  - `Latency`: **`166.4 ms`**
-  - `Filters Run`: **`0`** (`none`)
-  - `Input Conf`: **`0.971`** → `Final Conf`: **`0.971`** (`CER = 0.053`, `WER = 0.613`)
-- **Thông điệp chốt:** Pipeline **không lọc mù** — có cơ chế `stroke_guard` tránh nhận nhầm nét chữ mảnh là nhiễu Salt & Pepper, nên ảnh sạch giữ nguyên 100%.
+- **Preset:** **`Clean Document (Auto-Skip)`** (xem **Step 2**).
+- **Số liệu thực nghiệm:** `Detected Noises: clean`, `σ = 0.00`, `Filters Run: 0` (`none`), `Latency = 166.4–178.7 ms`, `Conf: 0.971 → 0.971` trên hóa đơn EN (`CER = 0.053`, `WER = 0.613`).
+- **Thông điệp chốt:** Cơ chế `stroke_guard` tránh nhận nhầm nét chữ mảnh là nhiễu Salt & Pepper, nên ảnh sạch giữ nguyên 100%.
 
 ### UC-2: Phục hồi nhiễu hỗn hợp + bóng đèn bàn (`Mixed Noise + Shadow`)
-- **Tình huống:** Ảnh hóa đơn chụp bằng điện thoại bị đồng thời đốm nhiễu xung S&P, nhiễu hạt Gaussian và bóng đổ chéo.
-- **Thao tác:** Chọn **`Demo: Mixed Noise + Shadow`** (mặc định khi mở app), chuyển Hero View sang **`Split Comparison`** và bật **`Overlay Salt & Pepper Mask on Input`**.
-- **Kết quả thực nghiệm đã kiểm chứng:**
-  - `Detected Noises`: **`salt_pepper, gaussian, mixed`**
-  - `Estimated Sigma`: **`9.64`**
-  - `Latency`: **`395.8 ms`**
-  - `Filters Run`: **`4`** theo đúng thứ tự: `adaptive_median → bilateral → illumination_normalize → sharpen_unsharp_mask`
-  - `sp_mask` overlay: bắt chính xác **`21,735 px`** nhiễu xung trên ảnh `Before` và `1. Input` trong X-Ray mà không xóa mất nét chữ.
-  - OCR (`ch_v4`): `Input Conf` **`0.960`** → `Final Conf` **`0.985`**, `CER` **`0.032 → 0.016`**, `WER` **`0.161 → 0.065`**.
+- **Preset:** **`Demo: Mixed Noise + Shadow`** (xem **Step 3** & **Step 5**).
+- **Số liệu thực nghiệm:** `salt_pepper, gaussian, mixed`, `σ = 9.64`, `4` filters (`adaptive_median → bilateral → illumination_normalize → sharpen_unsharp_mask`), `S&P mask: 21,735 px`, `Conf: 0.960 → 0.985`, `CER: 0.032 → 0.016`, `WER: 0.161 → 0.065`.
 - **2 preset đối chứng bổ sung:**
-  - **`Demo: Heavy S&P + Gaussian`:** `salt_pepper, gaussian, mixed`, `σ = 7.41`, `377.7 ms`, `3` filters (`adaptive_median → wiener → sharpen_unsharp_mask`), `Input Conf 0.918 → Final Conf 0.982`, `CER = 0.019`, `WER = 0.091`.
-  - **`Demo: Low-Light Receipt`:** `salt_pepper, gaussian, mixed`, `σ = 5.93`, `492.4 ms`, `4` filters (`adaptive_median → wiener → illumination_normalize → sharpen_unsharp_mask`), `Input Conf 0.969 → Final Conf 0.985`, `CER = 0.006`, `WER = 0.077`.
+  - **`Demo: Heavy S&P + Gaussian`:** `σ = 7.41`, `377.7 ms`, `3` filters (`adaptive_median → wiener → sharpen_unsharp_mask`), `Input Conf 0.918 → Final Conf 0.982`, `CER = 0.019`, `WER = 0.091`.
+  - **`Demo: Low-Light Receipt`:** `σ = 5.93`, `492.4 ms`, `4` filters (`adaptive_median → wiener → illumination_normalize → sharpen_unsharp_mask`), `Input Conf 0.969 → Final Conf 0.985`, `CER = 0.006`, `WER = 0.077`.
 
 ### UC-3: Thí nghiệm Ablation thủ công & 7-step Overrides
-- **Tình huống:** Giảng viên hỏi *"Nếu tắt hết bộ lọc / tắt illumination / ép dùng NLM / ép bật CLAHE thì chuyện gì xảy ra?"*.
-- **Thao tác & Kết quả thực nghiệm đã kiểm chứng:**
-  - Tắt **`Auto-Restore v0.2.0`** → `Filters Run: 0` (`none`), `σ = 18.53`, `141.6 ms`, `Input/Final Conf = 0.960`, `CER = 0.032`, `WER = 0.161`.
-  - Đổi **`Uneven Lighting / Shadow`** sang **`off`** → bỏ qua `illumination_normalize`, chuỗi rút gọn còn `adaptive_median → wiener → sharpen_unsharp_mask`. Bật **`diagonal`** hoặc **`radial`** → kích hoạt lại `illumination_normalize`.
-  - Đổi **`Gaussian Denoiser Strategy`**:
-    - `auto` → định tuyến `bilateral` (trên preset Mixed Noise + Shadow)
-    - `wiener` → ép `wiener`
-    - `bilateral` → ép `bilateral`
-    - `nlm` → ép `nlm`
-  - Đổi **`Contrast Boost (CLAHE)`**:
-    - `auto` → `triggered=False`, `reason=None` (khi độ tương phản/sáng đã đạt ngưỡng)
-    - `off` → `triggered=False`, `reason=None`
-    - `on` → `triggered=True`, `reason=manual_on` (chèn thêm bước `clahe` trước `sharpen_unsharp_mask`)
-  - Mở **`Advanced Per-Step Overrides (Ablation)`** để ép `Auto` / `Force On` / `Off` độc lập từng bước trong 7 bước (`0a. Perspective`, `0b. Deskew`, `1. Adaptive Median`, `2. Gaussian`, `3. Illumination`, `4. CLAHE`, `5. Sharpening`).
-  - Kéo bất kỳ slider nào (ví dụ `sp_ratio = 0.12`) → Preset tự chuyển sang **`Custom`**; bấm **`Reset to Preset`** để khôi phục đúng preset trước đó (`sp = 0.05`).
+- Tắt **`Auto-Restore v0.2.0`** → `Filters Run: 0` (`none`), `σ = 18.53`, `141.6 ms`, `Conf = 0.960`, `CER = 0.032`, `WER = 0.161`.
+- Đổi **`Uneven Lighting / Shadow`** sang **`off`** → bỏ qua `illumination_normalize` (`adaptive_median → wiener → sharpen_unsharp_mask`). Bật **`diagonal`** hoặc **`radial`** → kích hoạt lại `illumination_normalize`.
+- Đổi **`Gaussian Denoiser Strategy`**: `auto` (`bilateral`), `wiener`, `bilateral`, `nlm`.
+- Đổi **`Contrast Boost (CLAHE)`**: `auto` (`triggered=False, reason=None`), `off`, hoặc `on` (`triggered=True, reason=manual_on`).
+- Mở **`Advanced Per-Step Overrides (Ablation)`** để ép `Auto` / `Force On` / `Off` độc lập 7 bước (`0a. Perspective`, `0b. Deskew`, `1. Adaptive Median`, `2. Gaussian`, `3. Illumination`, `4. CLAHE`, `5. Sharpening`).
+- Chỉnh bất kỳ slider nào (ví dụ `sp_ratio = 0.12`) → Preset tự chuyển **`Custom`**; bấm **`Reset to Preset`** để khôi phục.
 
 ### UC-4: Nắn phối cảnh & Xoay thẳng trang nghiêng (Opt-in + Safe Fallback)
-- **Tình huống:** Ảnh hóa đơn chụp hơi nghiêng hoặc chụp lệch góc.
-- **Thao tác:** Bật công tắc **`Perspective Crop`** và/hoặc **`Deskew (±15°)`** (hoặc ép qua `Advanced Per-Step Overrides`).
-- **Hành vi thực nghiệm đã kiểm chứng:**
-  - Cả hai bước mặc định `enabled: false` trong `configs/default.yaml` để giữ tương thích ngược tuyệt đối với `v0.1.0`/`v0.2.0`.
-  - Khi chạy trên ảnh mẫu phẳng, thẳng hàng (không có đường bao tứ giác 4 góc rõ ràng), thuật toán **fallback an toàn**, giữ nguyên ảnh gốc và không phát sinh lỗi hay biến dạng.
-  - Thứ tự kiến trúc: `Perspective Crop` chạy đầu vào (bước `0a`), còn `Deskew (±15°)` chạy **sau** `adaptive_median` (bước `0b`) để nội suy `INTER_CUBIC` không làm nhòe các đốm xung S&P.
+- Mặc định `enabled: false` trong `configs/default.yaml` để giữ tương thích ngược tuyệt đối với `v0.1.0`/`v0.2.0`.
+- Trên ảnh phẳng thẳng hàng không có khung 4 góc rõ ràng, thuật toán **fallback an toàn**, giữ nguyên ảnh gốc.
+- `Perspective Crop` chạy ở bước `0a`; `Deskew (±15°)` chạy **sau** `adaptive_median` (bước `0b`) để nội suy `INTER_CUBIC` không làm nhòe xung S&P.
 
 ### UC-5: Soi pixel cận cảnh bằng Kính lúp thông minh (`2x`/`4x`, `32–256 px`)
-- **Tình huống:** Chứng minh bộ lọc làm sạch nền giấy nhưng vẫn giữ sắc cạnh của ký tự nhỏ và số tiền.
-- **Thao tác & Tọa độ thực nghiệm đã kiểm chứng trên `doc_en_invoice_01.png`:**
-  - **`Auto Text Focus`** → tự nhảy tới **`(24%, 13%)`**
-  - **`Top Text`** → nhảy tới **`(24%, 13%)`**
-  - **`Bottom Text`** → nhảy tới **`(31%, 33%)`** (dựa trên mật độ nét chữ dọc thực tế của trang)
-  - **`Paper Background`** → nhảy tới **`(76%, 6%)`** và bật thông báo **`blank_notice=True`** (chủ đích soi nền giấy phẳng để kiểm tra độ mịn nền sau lọc)
-- **Kiểm chứng Zoom thật (`Patch Size = 128`):**
-  - `Zoom = 2x` (mặc định) → hiển thị **`(2x, 128px patch) · 128px view`**
-  - `Zoom = 4x` → thu vùng cắt hiệu dụng còn một nửa để phóng gần gấp đôi: **`(4x, 128px patch) · 64px view`** (khung xanh `ROI Locator` thu nhỏ theo đúng vùng đang nhìn)
-- Khi đổi `Patch Size` (`32–256 px`), hệ thống tự căn lại tâm theo `focus_mode` đang chọn.
+- Tọa độ nhảy nhanh đã kiểm chứng trên `doc_en_invoice_01.png`:
+  - **`Auto Text Focus`** → `(24%, 13%)` | **`Top Text`** → `(24%, 13%)`
+  - **`Bottom Text`** → `(31%, 33%)` *(hoặc `(13%, 32%)` với `Patch Size = 128`, `Zoom = 4x` như ảnh Step 4)*
+  - **`Paper Background`** → `(76%, 6%)` (`blank_notice=True`)
+- Kiểm chứng Zoom thật với `Patch Size = 128`: `2x` → `128px view`; `4x` → `64px view` (khung xanh `ROI Locator` thu nhỏ theo đúng vùng nhìn).
 
 ### UC-6: OCR tiếng Việt có dấu (`ch_v4` vs `vi_v6`), Quick Copy & Export 6 định dạng
-- **Tình huống:** Đọc hóa đơn tiếng Việt (`doc_vi_invoice_01.png` sạch) và xuất kết quả ra file báo cáo.
-- **Thao tác:** Đổi `Sample Image` sang `doc_vi_invoice_01.png`, sau đó gạt dropdown **`OCR Model Profile`** giữa **`ch_v4`** và **`vi_v6`**.
-- **Kết quả thực nghiệm đã kiểm chứng:**
 
 | `OCR Model Profile` | Mean Conf | CER ↓ | WER ↓ | Mẫu văn bản nhận diện |
 |---|---:|---:|---:|---|
 | **`Default (PP-OCRv4 ch — EN/ZH)`** (`ch_v4`) | `0.962` | `0.212` | `0.812` | `'HOA DON BAN LE CONG HOA XA HOI CHU NGHIA VIET NAM Cura hang:Thiet bi Quang hoc Minh Khang...'` |
 | **`Vietnamese Diacritics (PP-OCRv6 vi)`** (`vi_v6`) | `0.938` | **`0.082`** | **`0.656`** | `'HÓA ĐƠNBÁNLẺ CỘNGHÒAXÃ HỘI CHỦNGHĨA VIỆTNAM Cửa hàng: Thiết bịQuang học MinhKhang...'` |
 
-- **Sao chép & Xuất file trong Tab 1 (6 định dạng):**
-  - Nhóm ảnh (ngay dưới Hero Preview): **`Download PNG`**, **`Download JPG`**, **`Download PDF`**.
-  - Nhóm OCR (ngay dưới Token Diff): **`Quick Copy OCR Result`** + **`Download TXT`**, **`Download Markdown`**, **`Download Word (.docx)`**.
+- **6 định dạng xuất trên Tab 1:** Ảnh (`PNG`, `JPG`, `PDF`) và OCR (`TXT`, `Markdown`, `Word .docx`) + ô `Quick Copy OCR Result`.
 
 ---
 
-## 3. Danh mục đầy đủ nút bấm & điều khiển → Kết quả thực tế
+## 4. Danh mục đầy đủ nút bấm & điều khiển → Kết quả thực tế
 
-### 3.1. Header & Sidebar (dùng chung)
+### 4.1. Header & Sidebar (dùng chung)
 | Điều khiển | Loại | Kết quả khi tương tác |
 |---|---|---|
-| Top Navigation Header | `st.navigation(..., position="top")` | Chuyển nhanh giữa 4 trang (`Document Studio & X-Ray`, `Burst Document Lab`, `Benchmark & Ablation Viewer`, `Batch & Multi-Page PDF`) mà không mất ảnh/trạng thái đã cấu hình. |
-| `Quick Start Guide (3 Steps)` | `st.expander(expanded=False)` | Mặc định thu gọn để vùng ảnh `Before vs After` nằm sát đầu màn hình; bấm mở để xem 3 bước nhanh. |
-| `Pipeline YAML Config` (Sidebar) | Dropdown / Text | Chọn file cấu hình lõi (mặc định `configs/default.yaml`). |
-| Chú giải `M1`/`M2`/`M3` (Sidebar) | Panel thông tin | Giải thích tóm tắt kiến trúc phân loại nhiễu, chuẩn hóa sáng, CLAHE/sharpening và lưu ý `EN vs VI OCR`. |
+| Top Navigation Header | `st.navigation(..., position="top")` | Chuyển nhanh giữa 4 trang mà không mất trạng thái. |
+| `Quick Start Guide (3 Steps)` | `st.expander(expanded=False)` | Mở/đóng 3 bước nhanh. |
+| `Pipeline YAML Config` (Sidebar) | Dropdown | Chọn file cấu hình lõi (`configs/default.yaml`). |
+| Chú giải `M1`/`M2`/`M3` (Sidebar) | Panel | Tóm tắt kiến trúc & lưu ý `EN vs VI OCR`. |
 
-### 3.2. Input & Presets
-| Điều khiển | Loại | Kết quả khi tương tác |
+### 4.2. Input, Presets & Synthetic Degradation
+| Điều khiển | Phạm vi | Kết quả khi tương tác |
 |---|---|---|
-| `Instructor Demo Preset` | Selectbox | 4 kịch bản mẫu 1-click (`Demo: Mixed Noise + Shadow`, `Demo: Heavy S&P + Gaussian`, `Demo: Low-Light Receipt`, `Clean Document (Auto-Skip)`). Chỉnh tay bất kỳ slider/toggle nào sẽ tự chuyển sang **`Custom`**. |
-| `Reset to Preset` | Button | Đưa toàn bộ slider và công tắc pipeline về đúng giá trị gốc của preset đang chọn. |
-| `Input Source` | Radio | `Sample Image` (chọn từ `data/raw/documents/` hoặc ảnh tự nhiên, tự nạp `Ground-Truth Text`) hoặc `Upload Image` (tải `PNG/JPG/BMP/WEBP/TIFF`; khi chưa upload sẽ hiện thông báo hướng dẫn thân thiện, không crash). |
-
-### 3.3. Synthetic Degradation (Bơm nhiễu thử nghiệm)
-| Điều khiển | Giá trị | Kết quả khi tương tác |
-|---|---|---|
-| `Salt & Pepper Impulse Ratio` | `0.00–0.30` | Bơm đốm nhiễu xung trắng/đen. Khi tải ảnh đã nhiễu sẵn, để `0.00`. |
+| `Instructor Demo Preset` | 4 preset + `Custom` | Nạp nhanh kịch bản mẫu 1-click. |
+| `Reset to Preset` | Button | Khôi phục slider/công tắc về đúng preset. |
+| `Input Source` | `Sample Image` / `Upload Image` | Chọn ảnh mẫu EN/VI hoặc tải ảnh cá nhân (`PNG/JPG/BMP/WEBP/TIFF`). |
+| `Sample Document / Image` | Selectbox | Chọn từng ảnh mẫu cụ thể (ví dụ `doc_vi_invoice_01.png`). |
+| `Salt & Pepper Impulse Ratio` | `0.00–0.30` | Bơm đốm nhiễu xung trắng/đen. |
 | `Sensor Noise Strength (σ)` | `0–50` | Bơm nhiễu Gaussian theo thang `0–255`. |
-| `Uneven Lighting / Shadow` | `off` / `diagonal` / `radial` | Bơm bóng đổ giả lập để demo `illumination_normalize`. |
-| `Noise Seed` | Số nguyên | Giữ cố định để tái lập chính xác cùng mẫu nhiễu khi so sánh trước/sau. |
+| `Uneven Lighting / Shadow` | `off` / `diagonal` / `radial` | Bơm bóng đổ giả lập. |
+| `Noise Seed` | Số nguyên | Giữ cố định để tái lập chính xác cùng mẫu nhiễu. |
 
-### 3.4. Adaptive Pipeline Controls & 7-Step Overrides
-| Điều khiển | Giá trị | Kết quả khi tương tác |
-|---|---|---|
-| `Auto-Restore v0.2.0` | Toggle ON/OFF | **ON:** Tự phân loại & định tuyến. **OFF:** Bỏ qua toàn bộ các bước (`Filters Run: 0`, `none`). |
-| `Gaussian Denoiser Strategy` | `auto` / `wiener` / `bilateral` / `nlm` | Tự chọn theo $\hat{\sigma}$ hoặc ép cứng 1 bộ lọc để so sánh. |
-| `Contrast Boost (CLAHE)` | `auto` / `off` / `on` | `auto` chỉ bật khi ảnh tối/tương phản thấp; `on` ép chạy với `reason=manual_on`. |
-| `Overlay Salt & Pepper Mask on Input` | Toggle ON/OFF | Phủ màu nổi bật lên các pixel S&P bị `M1` gắn cờ ngay trên Hero `Before` và X-Ray `1. Input` (ví dụ `21,735 px` trên preset mặc định). |
-| `Perspective Crop` | Toggle ON/OFF | Nắn phối cảnh 4 góc (mặc định tắt; fallback an toàn nếu không có khung 4 góc rõ). |
-| `Deskew (±15°)` | Toggle ON/OFF | Căn thẳng trang nghiêng sau `adaptive_median` (mặc định tắt). |
-| `Advanced Per-Step Overrides (Ablation)` | Expander (7 dropdown) | Ép `Auto` / `Force On` / `Off` từng bước: `0a. Perspective`, `0b. Deskew`, `1. Adaptive Median`, `2. Gaussian`, `3. Illumination`, `4. CLAHE`, `5. Sharpening`. |
-| `Ground-Truth Text` | Text area | Văn bản chuẩn tùy chọn để tính `CER`/`WER` trong OCR Diff. Pipeline khử nhiễu **tuyệt đối không** đọc ô này. |
-
-### 3.5. Hero Preview & Image Export
-| Điều khiển | Loại | Kết quả khi tương tác |
-|---|---|---|
-| `Hero View` | `Side-by-Side` ↔ `Split Comparison` | Xem 2 ảnh song song hoặc kéo trực tiếp tay cầm tròn `↔` trên 1 khung ảnh (hỗ trợ bàn phím `←`/`→`, `Home`/`End`, không còn thanh trượt phụ thừa ở dưới). |
-| `Download PNG` / `Download JPG` / `Download PDF` | 3 nút tải | Xuất ngay ảnh phục hồi (`final`) về máy. |
-
-### 3.6. Pixel-Accurate Magnifier Loupe
+### 4.3. Adaptive Pipeline Controls, Hero, Loupe, X-Ray & OCR
 | Điều khiển | Loại / Phạm vi | Kết quả khi tương tác |
 |---|---|---|
-| `Auto Text Focus` / `Top Text` / `Bottom Text` / `Paper Background` | 4 nút nhảy nhanh | Tự định vị ROI dựa trên mật độ nét chữ thực tế; `Paper Background` bật `blank_notice=True`. |
-| `ROI Center X (%)` / `ROI Center Y (%)` | Slider `0–100%` | Kéo thủ công tâm kính lúp. |
-| `Patch Size (px)` | Select / `32–256 px` | Tự kẹp theo kích thước ảnh; khi đổi kích thước sẽ tự căn lại tâm theo `focus_mode`. |
-| `Zoom` | `2x` / `4x` | `2x` hiển thị full `patch_px`; `4x` cắt vùng hiệu dụng nhỏ hơn một nửa (`effective_crop_px = max(16, round(patch_px * 2 / zoom_scale))`) để phóng gần gấp đôi thật. |
-
-### 3.7. Pipeline X-Ray & Telemetry
-| Thành phần | Hiển thị |
-|---|---|
-| 4 thẻ KPI | `Detected Noises`, `Estimated Sigma`, `Latency`, `Filters Run`. |
-| `Stage-by-Stage Reasoning` | Giải thích lý do chạy hoặc bỏ qua từng tầng. |
-| Lưới ảnh trung gian | Hiển thị đúng thứ tự thực thi của `result.intermediates` (kèm phủ `sp_mask` trên `1. Input` nếu đang bật). |
-| `Pipeline Telemetry (JSON)` | Dữ liệu thô phục vụ debug & báo cáo kỹ thuật. |
-
-### 3.8. OCR Comparison & Token Diff
-| Điều khiển | Loại | Kết quả khi tương tác |
-|---|---|---|
-| `OCR Model Profile` | Selectbox (`ch_v4` / `vi_v6`) | `ch_v4` (`PP-OCRv4 ch`) tối ưu EN/ZH; `vi_v6` (`PP-OCRv6 vi`) đọc đủ dấu tiếng Việt. |
-| KPI OCR | Metrics + Delta | `Input Conf`, `Final Conf`, `CER`, `WER` kèm mũi tên tăng/giảm. |
-| `Token Diff (Before → After)` | Inline HTML diff | Đánh dấu thêm/xóa/thay thế bằng cả màu lẫn ký hiệu `+ / − / →` dễ đọc. |
-| `Quick Copy OCR Result` | Code box | Rê chuột và bấm biểu tượng copy 1-click. |
-| `Download TXT` / `Markdown` / `Word (.docx)` | 3 nút tải | Xuất nội dung OCR phục hồi ra tệp văn bản/tài liệu. |
-| `Recognized Text Details` | Expander | Xem song song toàn văn bản `Input OCR Text` và `Final OCR Text`. |
+| `Auto-Restore v0.2.0` | Toggle ON/OFF | Bật tự phân loại & lọc; tắt chạy `0` bộ lọc. |
+| `Gaussian Denoiser Strategy` | `auto` / `wiener` / `bilateral` / `nlm` | Tự chọn theo $\hat{\sigma}$ hoặc ép cứng. |
+| `Contrast Boost (CLAHE)` | `auto` / `off` / `on` | `on` ép chạy với `reason=manual_on`. |
+| `Overlay Salt & Pepper Mask on Input` | Toggle ON/OFF | Phủ màu lên `sp_mask` ở Hero `Before` và X-Ray `1. Input`. |
+| `Perspective Crop` & `Deskew (±15°)` | 2 Toggle (opt-in) | Nắn phối cảnh & xoay thẳng trang nghiêng (có fallback an toàn). |
+| `Advanced Per-Step Overrides (Ablation)` | 7 dropdown | Ép `Auto` / `Force On` / `Off` từng bước. |
+| `Ground-Truth Text` | Text area | Văn bản chuẩn tính `CER`/`WER` (lõi khử nhiễu không đọc). |
+| `Side-by-Side` ↔ `Split Comparison` | Segmented control | Đổi kiểu xem; kéo `↔` trực tiếp trên ảnh. |
+| `Download PNG` / `JPG` / `PDF` | 3 nút tải | Xuất ảnh phục hồi. |
+| `Auto Text Focus` / `Top Text` / `Bottom Text` / `Paper Background` | 4 nút Loupe | Nhảy nhanh ROI theo mật độ nét chữ; `Paper Background` bật `blank_notice`. |
+| `Patch Size (px)` & `Zoom` | `32–256 px` & `2x`/`4x` | Cắt và phóng pixel `INTER_NEAREST`. |
+| `OCR Model Profile` | `ch_v4` / `vi_v6` | Đổi mô hình EN/ZH hoặc tiếng Việt có dấu. |
+| `Quick Copy OCR Result` & `TXT`/`MD`/`DOCX` | Copy + 3 nút tải | Sao chép/tải văn bản OCR kết quả. |
 
 ---
 
-## 4. Kịch bản thuyết trình trực tiếp (Bấm giờ)
+## 5. Kịch bản thuyết trình trực tiếp (Bấm giờ)
 
-### 4.1. Bản nhanh 3 phút (Bảo vệ đồ án tiêu chuẩn)
+### 5.1. Bản nhanh 3 phút (Bảo vệ đồ án tiêu chuẩn)
 
 | Mốc thời gian | Thao tác bấm trên màn hình | Lời thoại gợi ý ngắn gọn |
 |---|---|---|
-| **0:00 – 0:20** | Chọn `Instructor Demo Preset` → **`Clean Document (Auto-Skip)`** | *"Đầu tiên em chứng minh hệ thống không lọc mù. Với hóa đơn sạch, M1 nhận diện `clean`, `σ = 0.00` và tự động chạy `0` bộ lọc để bảo vệ nguyên vẹn nét chữ."* |
-| **0:20 – 1:05** | Chọn **`Demo: Mixed Noise + Shadow`** → bật **`Split Comparison`** kéo tay cầm `↔` → bật **`Overlay Salt & Pepper Mask on Input`** | *"Khi hóa đơn dính đồng thời S&P, Gaussian và bóng đổ chéo, pipeline bắt được `21,735 px` đốm xung đỏ/tím mà không xóa mất nét chữ mảnh, rồi chạy tuần tự 4 tầng lọc."* |
-| **1:05 – 1:35** | Cuộn xuống Loupe → bấm **`Bottom Text`** → chọn **`Patch Size = 128`** → đổi **`Zoom` `2x` → `4x`** | *"Kính lúp 4x cho phép soi trực tiếp vùng chữ và số tiền `$125.00`: nền giấy mịn hẳn và cạnh ký tự vẫn rõ."* |
-| **1:35 – 2:05** | Cuộn xuống **`Stage-by-Stage Reasoning`** và thử đổi **`Gaussian Denoiser Strategy`** (`auto → wiener / nlm`) | *"Toàn bộ chuỗi X-Ray hiển thị đúng thứ tự thực thi `adaptive_median → bilateral → illumination_normalize → sharpen_unsharp_mask` và cho phép giảng viên ép đổi bộ lọc ngay tại chỗ."* |
-| **2:05 – 3:00** | Chỉ OCR Diff EN (`Conf 0.960 → 0.985`, `CER 0.032 → 0.016`, `WER 0.161 → 0.065`) → đổi sang `doc_vi_invoice_01.png` → đổi **`OCR Model Profile`** từ `ch_v4` sang **`vi_v6`** → chỉ **`Download Word (.docx)`** | *"Trên hóa đơn tiếng Anh, CER giảm một nửa. Với hóa đơn tiếng Việt, khi chuyển từ `ch_v4` sang `vi_v6`, CER giảm từ `0.212` xuống `0.082` và đọc đầy đủ dấu thanh. Người dùng có thể Quick Copy hoặc xuất thẳng PNG/JPG/PDF/TXT/MD/DOCX."* |
+| **0:00 – 0:20** | Chọn **`Clean Document (Auto-Skip)`** *(Step 2)* | *"Đầu tiên em chứng minh hệ thống không lọc mù. Với hóa đơn sạch, M1 nhận diện `clean`, `σ = 0.00` và tự động chạy `0` bộ lọc để bảo vệ nguyên vẹn nét chữ."* |
+| **0:20 – 1:05** | Chọn **`Demo: Mixed Noise + Shadow`** → bật **`Split Comparison`** kéo `↔` → bật **`Overlay Salt & Pepper Mask on Input`** *(Step 3)* | *"Khi hóa đơn dính đồng thời S&P, Gaussian và bóng đổ chéo, pipeline bắt được `21,735 px` đốm xung mà không xóa mất nét chữ mảnh, rồi chạy tuần tự 4 tầng lọc."* |
+| **1:05 – 1:35** | Cuộn xuống Loupe → **`Bottom Text`** → **`Patch Size = 128`** → **`Zoom` `2x` → `4x`** *(Step 4)* | *"Kính lúp 4x thu nhỏ vùng nhìn còn `64px view` giúp soi rõ từng pixel: nền giấy mịn hẳn và cạnh ký tự vẫn rõ."* |
+| **1:35 – 2:05** | Cuộn xuống **`Pipeline X-Ray & Telemetry`** → đổi thử `Gaussian Denoiser Strategy` *(Step 5)* | *"Toàn bộ chuỗi X-Ray hiển thị đúng thứ tự `adaptive_median → bilateral → illumination_normalize → sharpen_unsharp_mask` và cho phép ép đổi bộ lọc ngay tại chỗ."* |
+| **2:05 – 3:00** | Chỉ OCR Diff EN (`Conf 0.960 → 0.985`, `CER 0.032 → 0.016`) *(Step 6)* → đổi **`doc_vi_invoice_01.png`** → **`vi_v6`** *(Step 7)* | *"Trên hóa đơn tiếng Anh, CER giảm một nửa. Với hóa đơn tiếng Việt, khi chuyển từ `ch_v4` sang `vi_v6`, CER giảm từ `0.212` xuống `0.082` và đọc đầy đủ dấu thanh. Có thể Quick Copy hoặc xuất thẳng PNG/JPG/PDF/TXT/MD/DOCX."* |
 
-### 4.2. Bản mở rộng 5 phút (Chuyên sâu cho phản biện kỹ thuật)
+### 5.2. Bản mở rộng 5 phút (Chuyên sâu phản biện kỹ thuật)
 
 | Mốc thời gian | Thao tác bổ sung sau bản 3 phút | Điểm nhấn kỹ thuật |
 |---|---|---|
-| **3:00 – 3:45** | Mở **`Advanced Per-Step Overrides (Ablation)`**: đổi `CLAHE` sang **`on`** (chỉ `reason=manual_on`), tắt **`Shadow`** (chỉ `illumination_normalize` biến mất), thử **`Demo: Heavy S&P + Gaussian`** | Chứng minh mọi tầng độc lập, minh bạch, tắt/bật phản ánh ngay trên X-Ray và chỉ số OCR. |
-| **3:45 – 4:25** | Bật **`Perspective Crop`** và **`Deskew (±15°)`** trên ảnh mẫu phẳng, rồi giải thích thứ tự `0a → Adaptive Median → 0b` | Chứng minh cơ chế **opt-in** bảo toàn tương thích ngược và **safe fallback** không làm hỏng ảnh phẳng. |
-| **4:25 – 5:00** | Bấm **`Paper Background`** trên Loupe (`blank_notice=True`) và mở **`Pipeline Telemetry (JSON)`** | Chứng minh khả năng chẩn đoán nền giấy phẳng sau lọc và khả năng kiểm vết toàn bộ tham số qua JSON. |
+| **3:00 – 3:45** | Mở **`Advanced Per-Step Overrides`**: ép `CLAHE = on` (`reason=manual_on`), tắt **`Shadow`**, thử **`Demo: Heavy S&P + Gaussian`** | Chứng minh mọi tầng độc lập, phản ánh tức thời trên X-Ray và OCR. |
+| **3:45 – 4:25** | Bật **`Perspective Crop`** và **`Deskew (±15°)`** trên ảnh mẫu phẳng, giải thích thứ tự `0a → Adaptive Median → 0b` | Chứng minh tính **opt-in** tương thích ngược và **safe fallback**. |
+| **4:25 – 5:00** | Bấm **`Paper Background`** (`blank_notice=True`) và mở **`Pipeline Telemetry (JSON)`** | Chứng minh chẩn đoán nền giấy phẳng và kiểm vết JSON. |
 
 ---
 
-## 5. Q&A phản biện thường gặp từ giảng viên
+## 6. Q&A phản biện thường gặp từ giảng viên
 
 1. **Hỏi:** *Project này có dùng AI / Deep Learning để khử nhiễu không?*
-   - **Đáp:** **Không.** Toàn bộ lõi khử nhiễu, phân loại nhiễu, hiệu chỉnh hình học và xử lý ánh sáng trong `src/noise_filter_cv/` dùng **0 mô hình AI/DL** (100% xử lý ảnh số cổ điển — Classical DIP: `Adaptive Median`, `Wiener`, `Bilateral`, `NLM`, `Haar Wavelet MAD`, `Illumination Normalization`, `CLAHE`, `Unsharp Mask`, `Canny/Homography`, `Deskew`). Chỉ riêng phần **đo lường OCR** mới dùng **1 họ mô hình OCR** (`PaddleOCR PP-OCRv4`, tùy chọn `PP-OCRv6 vi` cho tiếng Việt), đóng gói chạy trên CPU qua `RapidOCR` (`rapidocr-onnxruntime`).
+   - **Đáp:** **Không.** Toàn bộ lõi khử nhiễu, phân loại nhiễu, hiệu chỉnh hình học và xử lý ánh sáng trong `src/noise_filter_cv/` dùng **0 mô hình AI/DL** (100% xử lý ảnh số cổ điển — Classical DIP). Chỉ riêng phần **đo lường OCR** mới dùng **1 họ mô hình OCR** (`PaddleOCR PP-OCRv4`, tùy chọn `PP-OCRv6 vi` cho tiếng Việt), đóng gói chạy trên CPU qua `RapidOCR` (`rapidocr-onnxruntime`).
 
 2. **Hỏi:** *Tại sao trên hóa đơn mẫu tiếng Anh, chữ `INVOICE` có lúc bị OCR đọc thành `1NV0ICE` dù đã khử nhiễu?*
-   - **Đáp:** Đã kiểm chứng thực nghiệm trực tiếp trên `doc_en_invoice_01.png` (`sp=0.05, sigma=15, shadow=diagonal, seed=42`): thử thay đổi `sharpening.amount` qua toàn dải **`0.0, 0.4, 0.7, 0.8, 1.0, 1.2, 1.5`** thì **`PP-OCRv4 ch` đều đọc `'1NV0ICE'`** (trong khi các mức `0.4/0.7/1.5` giúp `CER` tổng thể giảm còn `0.0107` và `WER` còn `0.0323`). Nguyên nhân đến từ việc làm mềm biên nhẹ + phân loại hình dạng ký tự của `PP-OCRv4 ch` không kèm từ điển kiểm tra chính tả, không phải lỗi riêng của một ngưỡng sharpening cố định.
+   - **Đáp:** Đã kiểm chứng thực nghiệm trực tiếp trên `doc_en_invoice_01.png` (`sp=0.05, sigma=15, shadow=diagonal, seed=42`): thay đổi `sharpening.amount` qua toàn dải **`0.0, 0.4, 0.7, 0.8, 1.0, 1.2, 1.5`** thì **`PP-OCRv4 ch` đều đọc `'1NV0ICE'`** (trong khi `0.4/0.7/1.5` giúp `CER` tổng thể giảm còn `0.0107`, `WER` còn `0.0323`). Nguyên nhân đến từ việc làm mềm biên nhẹ + phân loại hình dạng ký tự của `PP-OCRv4 ch` không kèm từ điển kiểm tra chính tả, không phải lỗi riêng của một ngưỡng sharpening cố định.
 
 3. **Hỏi:** *Bật `Perspective Crop` hoặc `Deskew (±15°)` trên ảnh đã phẳng thì có làm méo chữ không?*
-   - **Đáp:** **Không.** Hai bước này mặc định `enabled: false` trong `configs/default.yaml`. Khi người dùng bật thủ công trên ảnh phẳng không có đường bao tứ giác 4 góc rõ ràng, hệ thống tự **fallback an toàn** giữ nguyên ảnh gốc. Riêng `Deskew` được đặt **sau** `adaptive_median` để tránh nội suy `INTER_CUBIC` làm loang đốm xung S&P thành vệt.
+   - **Đáp:** **Không.** Hai bước này mặc định `enabled: false` trong `configs/default.yaml`. Khi bật thủ công trên ảnh phẳng không có đường bao tứ giác 4 góc rõ ràng, hệ thống tự **fallback an toàn** giữ nguyên ảnh gốc. Riêng `Deskew` đặt **sau** `adaptive_median` để tránh nội suy `INTER_CUBIC` làm loang đốm xung S&P thành vệt.
 
 4. **Hỏi:** *Khi đổi `Zoom` từ `2x` sang `4x` trên Kính lúp, ứng dụng chỉ phóng ảnh mờ hơn hay thực sự zoom vào vùng nhỏ hơn?*
-   - **Đáp:** Thực sự thu hẹp vùng cắt theo công thức `effective_crop_px = max(16, round(patch_px * 2 / zoom_scale))`. Ví dụ với `Patch Size = 128`: ở `2x` xem vùng `128px view`; ở `4x` cắt vùng tâm `64px view` rồi phóng to bằng nội suy lân cận gần nhất (`INTER_NEAREST`) để nhìn rõ từng pixel, đồng thời khung xanh `ROI Locator` cũng thu nhỏ đúng theo vùng đó.
+   - **Đáp:** Thực sự thu hẹp vùng cắt theo công thức `effective_crop_px = max(16, round(patch_px * 2 / zoom_scale))`. Với `Patch Size = 128`: ở `2x` xem vùng `128px view`; ở `4x` cắt vùng tâm `64px view` rồi phóng to bằng `INTER_NEAREST` để nhìn rõ từng pixel, đồng thời khung xanh `ROI Locator` thu nhỏ đúng theo vùng đó.
