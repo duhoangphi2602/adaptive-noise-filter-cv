@@ -100,7 +100,7 @@ Mỗi ảnh đều có **thanh tiêu đề `#0F172A`**, **khung/oval/mũi tên �
 ---
 
 ### Step 8 — Edge Case: Upload file `benchmark_report.json` bị lỗi cú pháp (`①` → `②`)
-- **`①` File tải lên (`invalid_benchmark_report.json`, 23 B):** Nội dung cố tình hỏng cú pháp (`{not valid json: [1, 2,`).
+- **`①` File tải lên (`invalid_benchmark_report.json`, 23 B):** Nội dung cố tình hỏng cú pháp (`"{not valid json: [1, 2,"`).
 - **`②` Error banner sạch:** `Malformed JSON file: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)` — chỉ rõ vị trí lỗi JSON và dừng render phần biểu đồ an toàn. Bấm dấu `×` để gỡ file và quay lại nguồn trước đó.
 
 ![Step 8: Edge case upload file JSON sai cú pháp](images/tab3/step08-upload-invalid-json.png)
