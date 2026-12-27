@@ -1,29 +1,36 @@
 # Adaptive Noise Filter CV (`noise-filter-cv`)
 
-Pipeline tự động **phân loại nhiễu ảnh số**, **khử nhiễu & phục hồi tài liệu cho OCR**, và **ứng dụng trực quan X-Ray Studio** (**`v0.2.0` — Document Denoising & X-Ray Studio for OCR**), phát triển cho môn học & nghiên cứu Xử lý ảnh số (Digital Image Processing).
+Pipeline tự động **phân loại nhiễu ảnh số**, **hiệu chỉnh hình học & phục hồi tài liệu cho OCR**, và **ứng dụng trực quan X-Ray Studio** (**`v0.3.0` — UX Polish, Geometry, Vietnamese OCR & Batch PDF**), phát triển cho môn học & nghiên cứu Xử lý ảnh số (Digital Image Processing).
 
-> **Trạng thái hiện tại (`v0.2.0` — Document Denoising & X-Ray Studio for OCR):** Hoàn thiện kiến trúc 5 module (`M1–M5`) gồm lõi phân loại an toàn cho tài liệu (`M1`), chuẩn hóa ánh sáng nền sau khử nhiễu (`M2`), `CLAHE` thông minh & X-Ray trace (`M3`), bộ đánh giá OCR & Benchmark EN/VI (`M4`, optional `[ocr]`), và giao diện tương tác Streamlit **X-Ray Studio** (`M5`, optional `[demo]` trong `app/`), đồng bộ `uv.lock`, `requirements*.txt` và GitHub Actions CI/CD trên Linux & Windows.
+> **Trạng thái hiện tại (`v0.3.0`):** Phát triển trên nền tảng `v0.2.0` (`M1–M5`), bổ sung **Package A (UX & Polish)** cho Demo Studio (`Loupe 32–256 px` / `2x–4x` / nhảy vùng nội dung chữ, thanh kéo **Split Comparison**, chuẩn hóa `width="stretch"`, `CHANGELOG.md`) và **Package B (Classical DIP Geometry, Vietnamese OCR & Batch PDF)** gồm `deskew_document` (`±15°`) & `correct_perspective` (`enabled: false` mặc định), hồ sơ OCR tiếng Việt có dấu `PP-OCRv6 vi` (`vi_v6` xác thực SHA-256), cùng Tab 4 **Batch & Multi-Page PDF** (`pypdfium2` + xuất Multi-Page PDF / Batch ZIP). Giữ 100% tương thích ngược với `v0.1.0`/`v0.2.0`, `uv.lock` và `requirements*.txt` đồng bộ cho Linux & Windows CI.
 
 ---
 
-## 1. Mục tiêu & Kiến trúc M1–M5 (`v0.2.0`)
+## 1. Mục tiêu & Kiến trúc (`v0.1.0` → `v0.3.0`)
 
 - **Phân loại nhiễu đa nhãn & An toàn cho tài liệu (`M1` — `classifier/detector.py`):**
   - Phát hiện nhiễu xung **Salt & Pepper** với bộ lọc nét chữ liên thông (tách pixel S&P cô lập khỏi nét chữ mảnh/dấu tiếng Việt, có bypass ở mật độ nhiễu cao `p >= 0.05`).
   - Ước lượng mức nhiễu **Gaussian ($\hat{\sigma}$)** bằng 2D Haar Wavelet MAD kết hợp phương sai cục bộ trên patch phẳng (loại bỏ lề trắng/viền đen bão hòa), kèm thống kê độ sáng/tương phản `noise_stats`.
+- **Hiệu chỉnh hình học tài liệu cổ điển (`v0.3.0` — `preprocessing/geometry.py`, opt-in):**
+  - **`correct_perspective`:** Phát hiện khung tứ giác 4 góc (`Canny` + `approxPolyDP`, có bộ lọc bỏ bảng/khung trên lề giấy trắng) và nắn phối cảnh homography (`enabled: false` mặc định; fallback giữ nguyên ảnh khi không có khung 4 góc rõ ràng).
+  - **`deskew_document`:** Ước lượng góc nghiêng `±15°` qua Hough / Projection Profile / `minAreaRect`, chạy **sau** `adaptive_median` để tránh nội suy `INTER_CUBIC` làm nhòe xung S&P.
 - **Xử lý nhiễu hỗn hợp tuần tự & Định tuyến thông minh:**
-  - Khi ảnh chứa cả Salt & Pepper và Gaussian, pipeline chạy **Adaptive Median** trước để loại đốm xung, ước lượng lại $\hat{\sigma}$, rồi định tuyến tự động giữa **Wiener**, **Bilateral**, hoặc **Non-Local Means (NLM)** (hỗ trợ ép thủ công `gaussian_mode`).
+  - Khi ảnh chứa cả Salt & Pepper và Gaussian, pipeline chạy **Adaptive Median** trước để loại đốm xung (rồi mới `deskew` nếu bật), ước lượng lại $\hat{\sigma}$, rồi định tuyến tự động giữa **Wiener**, **Bilateral**, hoặc **Non-Local Means (NLM)** (hỗ trợ ép thủ công `gaussian_mode`).
 - **Chế độ Burst với Fallback (`filters/burst.py`):**
   - Căn chỉnh chuỗi ảnh (`min_frames >= 3`) bằng `ORB + Homography` và tự động fallback sang `Phase Correlation` / `Template Matching` khi ảnh quá nhiễu hoặc thiếu sáng.
 - **Chuẩn hóa ánh sáng nền (`M2` — `preprocessing/illumination.py`):**
   - Ước lượng và chia bản đồ bóng nền trên `float32 [0, 1]` (hoặc kênh `L` trong LAB) **sau** bước khử nhiễu để tránh khuếch đại nhiễu Gaussian tại vùng tối.
 - **Hậu xử lý có kiểm soát & X-Ray Trace (`M3` — `preprocessing/clahe.py`, `postprocessing/sharpening.py`, `pipeline.py`):**
   - `CLAHE` hỗ trợ `mode: off | on | auto` đặt sau khử nhiễu/M2, kết hợp Unsharp Mask / Laplacian với soft coring.
-  - Hỗ trợ `return_intermediates=True` và `step_overrides` để xuất `intermediates`, `sp_mask`, và `telemetry`.
-- **Đánh giá OCR & Ablation Benchmark (`M4` — `metrics/ocr_eval.py`, `metrics/benchmark.py`, optional `[ocr]`):**
-  - Đo `CER`, `WER`, `mean_ocr_confidence`, token diff (`diff_ocr_texts`) qua `rapidocr-onnxruntime`, cùng báo cáo `ocr_by_language` (EN vs VI) và kịch bản stress `document_ocr_stress`.
-- **Document Denoising & X-Ray Studio (`M5` — `app/`, optional `[demo]`):**
-  - Ứng dụng Streamlit + Plotly tách rời hoàn toàn khỏi lõi `src/noise_filter_cv/` với 3 tab: **Document Studio & X-Ray** (X-Ray gallery, phủ `sp_mask`, kính lúp 4× `INTER_NEAREST`, OCR Diff), **Burst Document Lab**, và **Benchmark & Ablation Viewer**.
+  - Hỗ trợ `return_intermediates=True` và `step_overrides` (`burst`, `perspective`, `adaptive_median`, `deskew`, `gaussian`, `illumination`, `clahe`, `sharpening`) để xuất `intermediates`, `sp_mask`, và `telemetry`.
+- **Đánh giá OCR đa hồ sơ & Ablation Benchmark (`M4` & `v0.3.0` — `metrics/ocr_eval.py`, `metrics/benchmark.py`, optional `[ocr]`):**
+  - Đo `CER`, `WER`, `mean_ocr_confidence`, token diff (`diff_ocr_texts`) qua `rapidocr-onnxruntime`, hỗ trợ chọn **`ch_v4`** (`PP-OCRv4 ch`, mặc định cho EN/ZH) hoặc **`vi_v6`** (`PP-OCRv6 vi` tải lười & kiểm tra SHA-256 cho dấu tiếng Việt), cùng báo cáo `ocr_by_language` (EN vs VI) và kịch bản stress `document_ocr_stress`.
+- **Document Denoising & X-Ray Studio (`M5` & `v0.3.0` — `app/`, optional `[demo]`):**
+  - Ứng dụng Streamlit + Plotly tách rời hoàn toàn khỏi lõi `src/noise_filter_cv/` với **4 tab**:
+    1. **Document Studio & X-Ray:** Hero preview chuyển đổi **Side-by-Side** ↔ **Split Comparison**, X-Ray gallery + phủ `sp_mask`, kính lúp `2x`/`4x` (`32–256 px`, nhảy vùng theo nội dung chữ, cảnh báo ROI trống), công tắc `Perspective`/`Deskew`, và OCR Diff (`ch_v4 | vi_v6`).
+    2. **Burst Document Lab:** Căn chỉnh 3–7 frame hoặc chuỗi burst tổng hợp thiếu sáng.
+    3. **Benchmark & Ablation Viewer:** Biểu đồ Plotly tương tác, bộ lọc kịch bản, In-App Quick Benchmark, và xuất `XLSX`/`CSV`/`JSON`.
+    4. **Batch & Multi-Page PDF (`v0.3.0`):** Nạp hàng loạt ảnh & PDF nhiều trang (`pypdfium2`), khử nhiễu + OCR theo batch và xuất **Multi-Page PDF** hoặc **Batch ZIP** (PNG + OCR TXT/MD + `combined_ocr.txt` + `manifest.json`).
 
 ---
 
@@ -32,21 +39,25 @@ Pipeline tự động **phân loại nhiễu ảnh số**, **khử nhiễu & ph�
 ```text
 adaptive-noise-filter-cv/
 ├── .github/workflows/ci.yml      # CI/CD: Ruff (src/ tests/ app/), Pytest (Linux & Windows), Docker Build
-├── app/                          # M5: Document Denoising & X-Ray Studio (Streamlit, optional [demo])
+├── app/                          # Document Denoising & X-Ray Studio (Streamlit, optional [demo])
 │   ├── __init__.py
-│   ├── main.py                   # Entrypoint Streamlit: 3 tabs & sidebar chọn config YAML
-│   ├── state.py                  # Cache pipeline & lazy-load OcrEvaluator (fallback khi thiếu [ocr])
-│   ├── utils.py                  # Thuần Python/NumPy/OpenCV: RGB convert, sp_mask overlay, 4x loupe, diff HTML
+│   ├── main.py                   # Entrypoint Streamlit: 4 tabs & sidebar chọn config YAML
+│   ├── state.py                  # Cache pipeline & lazy-load OcrEvaluator (ch_v4 / vi_v6)
+│   ├── utils.py                  # Thuần Python/NumPy/OpenCV: RGB convert, Loupe, Split HTML, PDF loader
+│   ├── export_utils.py           # Xuất PNG/JPG/PDF, Multi-Page PDF, Batch ZIP, DOCX, XLSX, CSV, JSON
 │   ├── components/
 │   │   ├── __init__.py
-│   │   ├── xray_viewer.py        # Chuỗi intermediates + công tắc phủ sp_mask
-│   │   ├── loupe.py              # Kính lúp 4x (INTER_NEAREST) đồng bộ Input vs Final
-│   │   └── ocr_diff.py           # Bảng OCR Trước/Sau + inline token diff + CER/WER
+│   │   ├── xray_viewer.py        # Chuỗi intermediates + stage reasoning + công tắc phủ sp_mask
+│   │   ├── loupe.py              # Kính lúp 2x/4x (32–256 px, quick-jump chữ/giấy, cảnh báo ROI)
+│   │   ├── split_compare.py      # Thanh kéo trượt so sánh Before/After (st.iframe)
+│   │   ├── export_bar.py         # Thanh tải xuống PNG/JPG/PDF, TXT/MD/DOCX, XLSX/CSV/JSON
+│   │   └── ocr_diff.py           # Chọn profile ch_v4|vi_v6 + OCR Trước/Sau + inline diff + CER/WER
 │   └── tabs/
 │       ├── __init__.py
 │       ├── studio_xray.py        # Tab 1: Document Studio & X-Ray
 │       ├── burst_lab.py          # Tab 2: Burst Document Lab
-│       └── benchmark_viewer.py   # Tab 3: Benchmark & Ablation Viewer
+│       ├── benchmark_viewer.py   # Tab 3: Benchmark & Ablation Viewer
+│       └── batch_studio.py       # Tab 4: Batch & Multi-Page PDF
 ├── configs/
 │   └── default.yaml              # Cấu hình tham số mặc định cho toàn pipeline
 ├── data/
@@ -57,7 +68,8 @@ adaptive-noise-filter-cv/
 │   ├── architecture.md           # Kiến trúc luồng dữ liệu & quy ước kỹ thuật
 │   ├── spec.md                   # Đặc tả API từng module & ánh xạ config
 │   ├── evaluation.md             # Giao thức benchmark, metrics & chống data leakage
-│   └── demo-spec.md              # Đặc tả giao diện X-Ray Studio (M5) & JSON schema
+│   ├── demo-spec.md              # Đặc tả giao diện X-Ray Studio & JSON schema
+│   └── deployment.md             # Chiến lược nhánh main vs deploy/streamlit-cloud & release
 ├── notebooks/                    # Jupyter notebooks thử nghiệm & trực quan hóa
 ├── src/
 │   └── noise_filter_cv/
@@ -65,16 +77,18 @@ adaptive-noise-filter-cv/
 │       ├── pipeline.py           # AdaptiveNoiseFilterPipeline, PipelineResult & CLI
 │       ├── classifier/           # M1: NoiseClassifier, NoiseType, NoiseReport
 │       ├── filters/              # Adaptive Median, Wiener, Bilateral, NLM, Burst
-│       ├── preprocessing/        # M2 Illumination Normalization & M3 CLAHE
+│       ├── preprocessing/        # Geometry (Deskew/Perspective), M2 Illumination & M3 CLAHE
 │       ├── postprocessing/       # Unsharp Mask & Laplacian sharpening (soft coring)
-│       └── metrics/              # PSNR, SSIM, Latency, M4 OcrEvaluator & Benchmark suite
+│       └── metrics/              # PSNR, SSIM, Latency, OcrEvaluator (ch_v4/vi_v6) & Benchmark
 ├── tests/                        # Unit, integration & AppTest suites (pytest)
 ├── AGENTS.md                     # Quy tắc verify, nghiệm thu & review cho coding agents
+├── CHANGELOG.md                  # Lịch sử thay đổi theo Keep a Changelog (v0.1.0 – v0.3.0)
 ├── Dockerfile
 ├── docker-compose.yml
 ├── pyproject.toml
 ├── requirements.txt              # Export từ uv.lock cho pip (core runtime, không gồm [ocr]/[demo])
 ├── requirements-dev.txt          # Export từ uv.lock cho pip (core + dev, không gồm [ocr]/[demo])
+├── requirements-cloud.txt        # Export từ uv.lock (core + [ocr] + [demo] cho Streamlit Cloud)
 ├── uv.lock                       # Lockfile chuẩn đa nền tảng (Linux / Windows / macOS)
 ├── .gitattributes                # Chuẩn hóa line ending LF/CRLF giữa Windows & Linux
 └── .editorconfig                 # Quy chuẩn format chung cho IDE/Editor
@@ -104,7 +118,7 @@ uv run ruff check src/ tests/ app/
 **Cài đầy đủ OCR Benchmark (`[ocr]`) & X-Ray Studio (`[demo]`):**
 
 ```bash
-# Cài thêm rapidocr-onnxruntime ([ocr]) và streamlit + plotly + pillow ([demo])
+# Cài thêm rapidocr-onnxruntime ([ocr]) và streamlit + plotly + pillow + python-docx + openpyxl + pypdfium2 ([demo])
 uv sync --locked --extra ocr --extra demo
 
 # (Tùy chọn) Kèm dev tools để chạy toàn bộ test suite bao gồm AppTest & OCR tests
@@ -194,12 +208,16 @@ print(result.detected_noises, result.applied_filters, result.sigma_estimate, res
 # Lọc một ảnh hoặc thư mục ảnh với chế độ tự động
 uv run python -m noise_filter_cv.pipeline --input data/synthetic/ --output data/outputs/ --config configs/default.yaml
 
+# Bật thêm nắn phối cảnh 4 góc, căn thẳng trang nghiêng (±15°), và chuẩn hóa ánh sáng nền
+uv run python -m noise_filter_cv.pipeline --input data/synthetic/scan.png --output data/outputs/ --perspective --deskew --illumination --clahe-mode auto
+
 # Ép bộ lọc cụ thể để benchmark (wiener | bilateral | nlm)
 uv run python -m noise_filter_cv.pipeline --input data/synthetic/sample.png --output data/outputs/ --gaussian-mode nlm
 
-# Chạy bộ Benchmark & Ablation (thêm --with-ocr để đo CER/WER/Confidence khi đã cài [ocr])
+# Chạy bộ Benchmark & Ablation (--with-ocr mặc định ch_v4, hoặc --ocr-profile vi_v6 cho tiếng Việt)
 uv run python -m noise_filter_cv.metrics.benchmark --quick
 uv run python -m noise_filter_cv.metrics.benchmark --with-ocr
+uv run python -m noise_filter_cv.metrics.benchmark --with-ocr --ocr-profile vi_v6
 ```
 
 ---
@@ -255,7 +273,9 @@ Kết quả dưới đây được đo thực tế từ lệnh `uv run python -m
 | **VI** | `doc_vi_invoice_01.png`, `doc_vi_note_02.png` | `adaptive_auto_v010` | 14 | 0.2313 | **0.8701** | 0.9429 |
 | **VI** | `doc_vi_invoice_01.png`, `doc_vi_note_02.png` | `adaptive_auto_v020` | 14 | **0.2304** | 0.8702 | **0.9467** |
 
-> **Lưu ý giới hạn mô hình OCR (`PP-OCRv4 ch` trên tiếng Việt):** Gói `rapidocr-onnxruntime` mặc định sử dụng mô hình nhận dạng `PP-OCRv4 ch` (Trung/Anh). Mô hình đọc chính xác chữ Latin & số tiếng Anh (`EN`, giúp `adaptive_auto_v020` giảm CER từ `0.0695` xuống `0.0183`), nhưng chưa được huấn luyện đầy đủ dấu thanh & dấu phụ tiếng Việt (`VI`) nên thường xuyên rơi/nhầm dấu tiếng Việt, khiến baseline CER/WER trên `VI` cao độc lập với chất lượng khử nhiễu.
+> **Lưu ý giới hạn mô hình OCR mặc định (`PP-OCRv4 ch`) & Nâng cấp `v0.3.0` (`PP-OCRv6 vi`):** Gói `rapidocr-onnxruntime` mặc định sử dụng mô hình nhận dạng `PP-OCRv4 ch` (`ch_v4`), đọc chính xác chữ Latin & số tiếng Anh (`EN`, giảm CER từ `0.0695` xuống `0.0183`) nhưng thiếu dấu thanh & dấu phụ tiếng Việt (`VI`). Từ **`v0.3.0`**, khi chọn **`vi_v6`** (`--ocr-profile vi_v6` hoặc trên UI), kết quả benchmark thực tế trên cùng tập tài liệu (`seed = 42`, `rapidocr-onnxruntime==1.4.4`) cải thiện rõ rệt trên tiếng Việt:
+> - Trên tài liệu gốc sạch: `doc_vi_invoice_01.png` CER giảm từ `0.2123` (`ch_v4`) xuống **`0.0822`** (`vi_v6`); `doc_vi_note_02.png` CER giảm từ `0.2839` (`ch_v4`) xuống **`0.0452`** (`vi_v6`, WER từ `0.9091` xuống **`0.2424`**).
+> - Trên toàn bộ 14 lượt đánh giá suy biến `VI` (`ocr_by_language.vi`): `adaptive_auto_v020` với `vi_v6` giảm lỗi tiếng Việt từ `no_filter` (`CER = 0.1118`, `WER = 0.4701`) xuống **`CER = 0.0520`**, **`WER = 0.2601`**, **`OCR Conf = 0.9165`** (so với `CER = 0.2304` / `WER = 0.8702` khi dùng `ch_v4`).
 
 ---
 
@@ -266,4 +286,5 @@ Kết quả dưới đây được đo thực tế từ lệnh `uv run python -m
 - [Giao thức Đánh giá & Benchmark (`docs/evaluation.md`)](docs/evaluation.md)
 - [Đặc tả Giao diện Demo Studio (`docs/demo-spec.md`)](docs/demo-spec.md)
 - [Hướng dẫn Triển khai & Release (`docs/deployment.md`)](docs/deployment.md)
+- [Lịch sử phiên bản (`CHANGELOG.md`)](CHANGELOG.md)
 - [Quy tắc phát triển & Nghiệm thu (`AGENTS.md`)](AGENTS.md)

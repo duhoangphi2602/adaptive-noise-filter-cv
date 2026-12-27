@@ -19,12 +19,15 @@ from noise_filter_cv.filters.nlm import nlm_filter
 from noise_filter_cv.filters.wiener import wiener_filter
 from noise_filter_cv.postprocessing.sharpening import sharpen_image
 from noise_filter_cv.preprocessing.clahe import apply_clahe
+from noise_filter_cv.preprocessing.geometry import correct_perspective, deskew_document
 from noise_filter_cv.preprocessing.illumination import normalize_illumination
 
 _IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}
 _VALID_STEP_OVERRIDES = {
     "burst",
+    "perspective",
     "adaptive_median",
+    "deskew",
     "gaussian",
     "illumination",
     "clahe",
@@ -266,6 +269,27 @@ class AdaptiveNoiseFilterPipeline:
             if intermediates is not None:
                 intermediates["input"] = _restore_output_image(working, orig_dtype, has_singleton)
 
+        # Optional 4-corner perspective rectification BEFORE noise detection to crop desk borders
+        persp_cfg = self.pre_cfg.get("perspective", {})
+        persp_active = (
+            bool(overrides["perspective"])
+            if "perspective" in overrides
+            else bool(persp_cfg.get("enabled", False))
+        )
+        persp_applied = False
+        if persp_active:
+            working, persp_applied = correct_perspective(
+                working,
+                min_area_ratio=float(persp_cfg.get("min_area_ratio", 0.20)),
+                return_applied=True,
+            )
+            if persp_applied:
+                applied_filters.append("perspective_correct")
+                if intermediates is not None:
+                    intermediates["perspective_corrected"] = _restore_output_image(
+                        working, orig_dtype, has_singleton
+                    )
+
         report = self.classifier.detect(working, return_mask=return_intermediates)
         for label in report.labels:
             if label not in detected_noises and not (
@@ -276,7 +300,7 @@ class AdaptiveNoiseFilterPipeline:
         sigma = report.sigma_estimate
         has_sp = NoiseType.SALT_PEPPER in report.labels
 
-        # Sequential Mixed-Noise Removal: Salt & Pepper first, then re-estimate sigma
+        # Sequential Mixed-Noise Removal: Salt & Pepper first, then deskew, then re-estimate sigma
         amf_active = (
             bool(overrides["adaptive_median"]) if "adaptive_median" in overrides else has_sp
         )
@@ -292,6 +316,34 @@ class AdaptiveNoiseFilterPipeline:
                 intermediates["adaptive_median"] = _restore_output_image(
                     working, orig_dtype, has_singleton
                 )
+
+        # Optional document deskew AFTER S&P removal so bicubic rotation never smears impulses
+        deskew_cfg = self.pre_cfg.get("deskew", {})
+        deskew_active = (
+            bool(overrides["deskew"])
+            if "deskew" in overrides
+            else bool(deskew_cfg.get("enabled", False))
+        )
+        deskew_applied = False
+        deskew_angle_deg = 0.0
+        if deskew_active:
+            min_ang = float(deskew_cfg.get("min_angle_deg", 0.3))
+            working, deskew_angle_deg = deskew_document(
+                working,
+                max_angle_deg=float(deskew_cfg.get("max_angle_deg", 15.0)),
+                min_angle_deg=min_ang,
+                method=str(deskew_cfg.get("method", "auto")),
+                return_angle=True,
+            )
+            if abs(deskew_angle_deg) >= min_ang:
+                deskew_applied = True
+                applied_filters.append("deskew")
+                if intermediates is not None:
+                    intermediates["deskewed"] = _restore_output_image(
+                        working, orig_dtype, has_singleton
+                    )
+
+        if amf_active or deskew_applied:
             sigma = self.classifier.estimate_gaussian_sigma_image(working)
 
         router_cfg = self.filters_cfg.get("gaussian_router", {})
@@ -400,6 +452,9 @@ class AdaptiveNoiseFilterPipeline:
                 "clahe_mode": clahe_mode,
                 "clahe_triggered": clahe_active,
                 "clahe_reason": clahe_reason,
+                "perspective_applied": persp_applied,
+                "deskew_applied": deskew_applied,
+                "deskew_angle_deg": float(deskew_angle_deg),
                 "illumination_applied": illum_active,
                 "step_overrides": overrides,
             }
@@ -461,6 +516,18 @@ def _build_cli_parser() -> argparse.ArgumentParser:
         help="Enable document illumination normalization after denoising",
     )
     parser.add_argument(
+        "--perspective",
+        action="store_true",
+        default=None,
+        help="Enable 4-corner document perspective correction before noise detection",
+    )
+    parser.add_argument(
+        "--deskew",
+        action="store_true",
+        default=None,
+        help="Enable classical DIP document deskew after impulse removal",
+    )
+    parser.add_argument(
         "--burst",
         action="store_true",
         help="Treat all images in --input directory as a single burst sequence",
@@ -482,9 +549,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.clahe_mode is not None:
         pipeline.post_cfg.setdefault("clahe", {})["mode"] = args.clahe_mode
 
-    step_overrides: dict[str, bool] | None = (
-        {"illumination": True} if args.illumination else None
-    )
+    cli_overrides: dict[str, bool] = {}
+    if args.illumination:
+        cli_overrides["illumination"] = True
+    if args.perspective:
+        cli_overrides["perspective"] = True
+    if args.deskew:
+        cli_overrides["deskew"] = True
+    step_overrides: dict[str, bool] | None = cli_overrides or None
 
     in_path = Path(args.input)
     out_path = Path(args.output)

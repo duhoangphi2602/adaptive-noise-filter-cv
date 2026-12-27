@@ -1,6 +1,6 @@
 # Giao thức Đánh giá & Benchmark (`docs/evaluation.md`)
 
-Tài liệu này quy định chuẩn mực tạo dữ liệu kiểm thử, chỉ số đánh giá (bao gồm OCR metrics cho **v0.2.0**), bảng Ablation Study và kỷ luật chống rò rỉ dữ liệu cho `noise-filter-cv`.
+Tài liệu này quy định chuẩn mực tạo dữ liệu kiểm thử, chỉ số đánh giá (bao gồm OCR metrics đa hồ sơ `ch_v4` / `vi_v6` cho **v0.3.0**), bảng Ablation Study và kỷ luật chống rò rỉ dữ liệu cho `noise-filter-cv`.
 
 ---
 
@@ -67,7 +67,22 @@ Mỗi báo cáo benchmark v0.2.0 phải đối chiếu ít nhất các cấu hì
 - **Summary 1 — Single-Frame Document Ablation:** Tính trung bình công bằng trên giao điểm các kịch bản single-frame chung (`document_shadow_*`, `document_combo_*`, `document_ocr_stress_*`, loại trừ `document_burst_*`). Riêng `ablation_reverse_gaussian_first` (chỉ áp dụng cho kịch bản nhiễu hỗn hợp) được ghi chú riêng theo số kịch bản hỗn hợp để không làm sai lệch số đếm so sánh.
 - **Summary 2 — Document Burst Comparison:** Chỉ tính trên các kịch bản `document_burst_*`, so sánh trực tiếp `no_filter`, `adaptive_auto_v010`, và `adaptive_auto_v020`.
 - **OCR Language Breakdown (`ocr_by_language` — EN vs VI):** Tách riêng kết quả OCR theo ngôn ngữ tài liệu (`"en"` và `"vi"`) trong `benchmark_report.json` (`documents`, `summary_by_method`, `results`) và mục `## OCR Language Breakdown (EN vs VI)` trong `benchmark_report.md`.
-- **Giới hạn mô hình OCR mặc định (`PP-OCRv4 ch`):** Gói `rapidocr-onnxruntime` mặc định dùng mô hình nhận dạng `PP-OCRv4 ch` (Trung/Anh), đọc tốt chữ Latin và số tiếng Anh (`EN`) nhưng thiếu tập huấn luyện dấu thanh và dấu nguyên âm tiếng Việt (`VI`), dẫn đến rơi/nhầm dấu tiếng Việt kể cả trên ảnh sạch hoặc đã khử nhiễu tốt.
+- **Lựa chọn hồ sơ OCR (`--ocr-profile`: `ch_v4` vs `vi_v6`):**
+  - Mặc định (`--ocr-profile ch_v4`): sử dụng `PP-OCRv4 ch` đóng gói sẵn trong `rapidocr-onnxruntime` (không cần tải thêm), đọc tốt chữ Latin và số tiếng Anh (`EN`) nhưng thiếu tập huấn luyện dấu thanh và dấu nguyên âm tiếng Việt (`VI`).
+  - Tiếng Việt (`--ocr-profile vi_v6`): sử dụng `PP-OCRv6 vi` (`rec_vi.onnx`, tải lười lần đầu ~21.3 MB kèm kiểm tra SHA-256) hỗ trợ đầy đủ dấu tiếng Việt (`VI`).
+  - Cú pháp CLI:
+    ```bash
+    uv run python -m noise_filter_cv.metrics.benchmark --with-ocr --ocr-profile vi_v6
+    ```
+
+### 3.2. Kết quả Thực nghiệm Đã Kiểm chứng (`PP-OCRv4 ch` vs `PP-OCRv6 vi`, `seed = 42`, `rapidocr-onnxruntime==1.4.4`)
+
+1. **Trên ảnh tài liệu tiếng Việt gốc sạch (`data/raw/documents/`):**
+   - `doc_vi_invoice_01.png`: `ch_v4` (`CER = 0.2123`, `WER = 0.8125`, `Conf = 0.9617`) → `vi_v6` (`CER = 0.0822`, `WER = 0.6562`, `Conf = 0.9382`).
+   - `doc_vi_note_02.png`: `ch_v4` (`CER = 0.2839`, `WER = 0.9091`, `Conf = 0.9314`) → `vi_v6` (`CER = 0.0452`, `WER = 0.2424`, `Conf = 0.9374`).
+2. **Trên toàn bộ kịch bản suy biến tài liệu (`uv run python -m noise_filter_cv.metrics.benchmark --with-ocr --ocr-profile vi_v6`, 14 lượt đánh giá `VI`):**
+   - Với `vi_v6`, `adaptive_auto_v020` giảm lỗi tiếng Việt từ `no_filter` (`CER = 0.1118`, `WER = 0.4701`, `Conf = 0.9104`) xuống **`CER = 0.0520`**, **`WER = 0.2601`**, **`Conf = 0.9165`** (so với `ch_v4`: `CER = 0.2304`, `WER = 0.8702`).
+   - Trên bảng tổng hợp 4 kịch bản single-frame (`EN + VI` với `vi_v6`): `adaptive_auto_v020` đạt `PSNR = 20.04 dB`, `SSIM = 0.8232`, `CER = 0.0584` (so với `no_filter` `0.1483`), `WER = 0.3399` (so với `no_filter` `0.6031`), và `OCR Conf = 0.9392`.
 
 ---
 
@@ -81,5 +96,5 @@ Mỗi báo cáo benchmark v0.2.0 phải đối chiếu ít nhất các cấu hì
 3. **Tách bạch Ground-Truth OCR:**
    - File `<stem>.txt` chỉ dùng để tính `CER`/`WER` sau khi pipeline đã xuất ảnh cuối cùng; pipeline tuyệt đối không đọc ground-truth text trong quá trình khử nhiễu hay định tuyến.
 4. **Tái lập 100% (Reproducibility):**
-   - Ghi nhận `seed`, `schema_version` (`"0.2.0"`), danh sách `eval_images` và cấu hình benchmark vào `benchmark_report.json`.
+   - Ghi nhận `seed`, `schema_version` (`"0.2.0"`), `ocr_profile` (`"ch_v4"` | `"vi_v6"` hoặc `null` khi tắt OCR), danh sách `eval_images` và cấu hình benchmark vào `benchmark_report.json`.
    - Với `optional [ocr]`: ghi nhận phiên bản `rapidocr-onnxruntime` vào metadata báo cáo để đảm bảo tái lập giữa các lần chạy.

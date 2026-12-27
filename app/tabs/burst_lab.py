@@ -124,7 +124,7 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
         reset_col.button(
             "Reset to Preset",
             key="burst_reset_preset",
-            use_container_width=True,
+            width="stretch",
             help="Restore burst frame count, shake, brightness, and filter controls to preset.",
         )
 
@@ -381,13 +381,13 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
         st.caption(f"**Applied Filters:** `{' -> '.join(result.applied_filters) or 'none'}`")
 
         c1, c2, c3 = st.columns(3)
-        c1.image(to_display_rgb(frames[0]), caption="Frame #1 (Input)", use_container_width=True)
+        c1.image(to_display_rgb(frames[0]), caption="Frame #1 (Input)", width="stretch")
 
         if "burst_merged" in intermediates:
             c2.image(
                 to_display_rgb(intermediates["burst_merged"]),
                 caption=f"Merged Burst ({burst_method})",
-                use_container_width=True,
+                width="stretch",
             )
         else:
             c2.info("Single-frame fallback active (`burst_merged` skipped because < 3 frames).")
@@ -395,7 +395,7 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
         c3.image(
             to_display_rgb(result.image),
             caption="Final Pipeline Output",
-            use_container_width=True,
+            width="stretch",
         )
         render_image_export_bar(
             result.image,

@@ -612,8 +612,13 @@ def run_benchmark(
     quick: bool = False,
     doc_dir: Path | None = None,
     with_ocr: bool = False,
+    ocr_profile: str = "ch_v4",
 ) -> dict[str, Any]:
     """Run synthetic generation, baseline comparison, and ablation study per docs/evaluation.md."""
+    from noise_filter_cv.metrics.ocr_eval import normalize_ocr_profile
+
+    resolved_ocr_profile = normalize_ocr_profile(ocr_profile)
+
     raw_paths = ensure_sample_raw_images(raw_dir)
     _, test_paths = split_raw_images(raw_paths, tune_ratio=0.5)
     eval_paths = test_paths[:2] if quick else test_paths
@@ -638,7 +643,11 @@ def run_benchmark(
     if with_ocr:
         from noise_filter_cv.metrics.ocr_eval import OcrEvaluator
 
-        ocr_evaluator = OcrEvaluator()
+        ocr_evaluator = (
+            OcrEvaluator()
+            if resolved_ocr_profile == "ch_v4"
+            else OcrEvaluator(model_profile=resolved_ocr_profile)
+        )
         ocr_engine_label = _get_ocr_engine_version()
 
     rng = np.random.default_rng(seed)
@@ -1187,6 +1196,7 @@ def run_benchmark(
         "seed": seed,
         "quick": quick,
         "ocr_engine": ocr_engine_label,
+        "ocr_profile": resolved_ocr_profile if with_ocr else None,
         "eval_images": [p.name for p in eval_paths],
         "eval_document_images": [p.name for p in eval_doc_paths],
         "ocr_by_language": ocr_by_language,
@@ -1203,6 +1213,7 @@ def run_benchmark(
         f"- **Seed:** `{seed}`",
         f"- **Quick Mode:** `{quick}`",
         f"- **OCR Engine:** `{ocr_engine_label or 'disabled'}`",
+        f"- **OCR Profile:** `{resolved_ocr_profile if with_ocr else 'disabled'}`",
         f"- **Eval natural images ({len(eval_paths)}):** {', '.join(p.name for p in eval_paths)}",
         (
             f"- **Eval document images ({len(eval_doc_paths)}):** "
@@ -1318,12 +1329,10 @@ def run_benchmark(
             "## OCR Language Breakdown (EN vs VI)",
             "",
             (
-                "> **Limitation Note (`PP-OCRv4 ch` on Vietnamese):** Default "
-                "`rapidocr-onnxruntime` uses the `PP-OCRv4 ch` (Chinese/English) recognition model. "
-                "It reads English Latin text and digits accurately (`EN`), but lacks Vietnamese "
-                "diacritic/tone-mark training and frequently drops or misclassifies Vietnamese "
-                "diacritics (`VI`), causing elevated baseline CER/WER on Vietnamese documents "
-                "independent of image denoising quality."
+                "> **OCR Profile Note (`PP-OCRv4 ch` vs `PP-OCRv6 vi`):** Default "
+                "`ch_v4` (`PP-OCRv4 ch`) reads English Latin text and digits accurately (`EN`), "
+                "but lacks Vietnamese diacritic training (`VI`). Pass `--ocr-profile vi_v6` "
+                "(or select `PP-OCRv6 vi` in the Studio UI) for diacritic-accurate Vietnamese OCR."
             ),
         ]
     )
@@ -1393,6 +1402,12 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Evaluate CER/WER/confidence using optional [ocr] extra (rapidocr-onnxruntime).",
     )
+    parser.add_argument(
+        "--ocr-profile",
+        choices=["ch_v4", "vi_v6"],
+        default="ch_v4",
+        help="OCR recognition profile: default 'ch_v4' (PP-OCRv4 ch) or 'vi_v6' (PP-OCRv6 vi).",
+    )
     args = parser.parse_args(argv)
 
     report = run_benchmark(
@@ -1403,6 +1418,7 @@ def main(argv: list[str] | None = None) -> int:
         quick=args.quick,
         doc_dir=args.doc_dir,
         with_ocr=args.with_ocr,
+        ocr_profile=args.ocr_profile,
     )
     print(
         f"Benchmark complete (schema v{report['schema_version']}) on "

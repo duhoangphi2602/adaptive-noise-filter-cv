@@ -13,17 +13,26 @@ import pytest
 
 from app.utils import (
     apply_synthetic_degradation,
+    build_split_comparison_html,
+    compose_split_comparison,
+    compute_roi_stroke_energy,
     crop_loupe_pair,
     decode_uploaded_image,
+    default_loupe_zoom,
     discover_config_files,
     draw_roi_box,
     estimate_uneven_illumination,
     explain_pipeline_stages,
     filter_benchmark_results,
+    find_bottom_text_roi,
+    find_paper_background_roi,
     find_text_focus_roi,
+    find_top_text_roi,
     format_benchmark_value,
     get_burst_presets,
+    get_loupe_patch_options,
     get_studio_presets,
+    is_blank_roi,
     load_sample_catalog,
     overlay_sp_mask,
     parse_benchmark_report_json,
@@ -379,6 +388,109 @@ def test_find_text_focus_roi_text_noisy_blank_tiny_and_validation() -> None:
 
     with pytest.raises(ValueError, match="patch_px"):
         find_text_focus_roi(doc, patch_px=0)
+
+
+def _make_top_bottom_text_document(h: int = 360, w: int = 320) -> np.ndarray:
+    """Create a synthetic document with top text, bottom text, and bright flat paper middle."""
+    doc = np.full((h, w, 3), 248, dtype=np.uint8)
+    # Dark outer border strip on left edge to ensure paper finder avoids dark edges
+    doc[:, :8] = 40
+    # Top band text
+    cv2.putText(doc, "TOP HEADER", (36, 48), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (15, 15, 15), 2)
+    cv2.putText(doc, "DATE 2026", (36, 78), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (20, 20, 20), 2)
+    # Bottom band text
+    cv2.putText(doc, "BOTTOM TOTAL", (40, h - 55), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (15, 15, 15), 2)
+    cv2.putText(doc, "PAID $199", (40, h - 25), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (20, 20, 20), 2)
+    return doc
+
+
+def test_r1_loupe_patch_options_and_default_zoom() -> None:
+    assert get_loupe_patch_options((400, 500, 3)) == [32, 64, 96, 128, 192, 256]
+    assert get_loupe_patch_options((150, 220)) == [32, 64, 96, 128]
+    assert get_loupe_patch_options((70, 90, 3)) == [32, 64]
+    assert get_loupe_patch_options((20, 24, 3)) == [20]
+
+    with pytest.raises(ValueError, match="at least 2 dimensions"):
+        get_loupe_patch_options((100,))
+
+    assert default_loupe_zoom(32) == 4
+    assert default_loupe_zoom(64) == 4
+    assert default_loupe_zoom(96) == 4
+    assert default_loupe_zoom(128) == 2
+    assert default_loupe_zoom(192) == 2
+    assert default_loupe_zoom(256) == 2
+
+
+def test_r1_content_aware_rois_and_blank_roi_detection() -> None:
+    doc = _make_top_bottom_text_document()
+
+    top_x, top_y = find_top_text_roi(doc, patch_px=64)
+    assert 0 <= top_x <= 100 and 0 <= top_y <= 45
+    _, _, top_box = crop_loupe_pair(doc, doc, top_x, top_y, patch_px=64, scale=2)
+    assert not is_blank_roi(doc, top_box)
+
+    bot_x, bot_y = find_bottom_text_roi(doc, patch_px=64)
+    assert 0 <= bot_x <= 100 and 55 <= bot_y <= 100
+    _, _, bot_box = crop_loupe_pair(doc, doc, bot_x, bot_y, patch_px=64, scale=2)
+    assert not is_blank_roi(doc, bot_box)
+
+    paper_x, paper_y = find_paper_background_roi(doc, patch_px=64)
+    _, _, paper_box = crop_loupe_pair(doc, doc, paper_x, paper_y, patch_px=64, scale=2)
+    assert is_blank_roi(doc, paper_box)
+    assert compute_roi_stroke_energy(doc, paper_box) < 12.0
+    assert compute_roi_stroke_energy(doc, top_box) > compute_roi_stroke_energy(doc, paper_box)
+
+    # Top-only document: bottom search safely falls back to top text
+    top_only = _make_text_corner_document()
+    fb_x, fb_y = find_bottom_text_roi(top_only, patch_px=64)
+    assert (fb_x, fb_y) == find_text_focus_roi(top_only, patch_px=64)
+
+    # Constant image paper fallback
+    constant = np.full((120, 140, 3), 245, dtype=np.uint8)
+    assert find_paper_background_roi(constant, patch_px=64) == (50, 50)
+    assert compute_roi_stroke_energy(constant, (0, 0, 0, 0)) == 0.0
+
+    with pytest.raises(ValueError, match="patch_px"):
+        find_top_text_roi(doc, patch_px=0)
+    with pytest.raises(ValueError, match="patch_px"):
+        find_bottom_text_roi(doc, patch_px=0)
+    with pytest.raises(ValueError, match="patch_px"):
+        find_paper_background_roi(doc, patch_px=0)
+
+
+def test_r1_split_comparison_compose_and_html() -> None:
+    before = np.full((80, 100, 3), 40, dtype=np.uint8)
+    after = np.full((80, 100, 3), 220, dtype=np.uint8)
+
+    comp = compose_split_comparison(before, after, split_pct=50.0, divider_color=(0, 220, 255))
+    assert comp.shape == (80, 100, 3)
+    assert comp.dtype == np.uint8
+    assert tuple(comp[10, 10]) == (40, 40, 40)
+    assert tuple(comp[10, 80]) == (220, 220, 220)
+    assert tuple(comp[10, 50]) == (0, 220, 255)
+
+    # Different input dimensions resize cleanly to match after
+    larger_before = np.full((120, 150, 3), 60, dtype=np.uint8)
+    comp_diff = compose_split_comparison(larger_before, after, split_pct=25.0)
+    assert comp_diff.shape == after.shape
+    assert tuple(comp_diff[10, 5]) == (60, 60, 60)
+    assert tuple(comp_diff[10, 75]) == (220, 220, 220)
+
+    # HTML escaping & self-contained markup (no external CDNs/scripts)
+    html_str = build_split_comparison_html(
+        before,
+        after,
+        before_label='<script>alert("x")</script>',
+        after_label="Restored & Clean",
+        initial_split_pct=40.0,
+    )
+    assert "<script>alert" not in html_str
+    assert "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;" in html_str
+    assert "Restored &amp; Clean" in html_str
+    assert "data:image/png;base64," in html_str
+    assert 'type="range"' in html_str
+    assert "clip-path:" in html_str
+    assert "https://" not in html_str and "http://" not in html_str
 
 
 @pytest.mark.parametrize("shadow_mode", ["diagonal", "radial"])
@@ -763,3 +875,82 @@ def test_export_utils_docx_and_excel() -> None:
     assert wb["Summary"]["B2"].value == "0.2.0"
     assert wb["Full_Results"]["A2"].value == "document_shadow_sigma=10"
     assert wb["OCR_By_Language"]["A2"].value == "en"
+
+
+def test_r3_studio_steps_and_conditional_explain_pipeline_stages() -> None:
+    auto_modes = {
+        "perspective": "Auto",
+        "deskew": "Auto",
+        "adaptive_median": "Auto",
+        "gaussian": "Auto",
+        "illumination": "Auto",
+        "clahe": "Auto",
+        "sharpening": "Auto",
+    }
+    assert resolve_studio_step_overrides(auto_modes, uneven_illum=False) == {
+        "illumination": False
+    }
+    force_modes = {**auto_modes, "perspective": "Force On", "deskew": "Force On"}
+    assert resolve_studio_step_overrides(force_modes, uneven_illum=False) == {
+        "perspective": True,
+        "deskew": True,
+        "illumination": False,
+    }
+    off_modes = {**auto_modes, "perspective": "Off", "deskew": "Off"}
+    assert resolve_studio_step_overrides(off_modes, uneven_illum=False) == {
+        "perspective": False,
+        "deskew": False,
+        "illumination": False,
+    }
+
+    # Conditional geometry stages ran
+    geo_ran = SimpleNamespace(
+        detected_noises=["salt_pepper"],
+        sigma_estimate=2.5,
+        applied_filters=["perspective_correct", "adaptive_median", "deskew"],
+        telemetry={
+            "perspective_applied": True,
+            "deskew_applied": True,
+            "deskew_angle_deg": -7.5,
+            "clahe_mode": "auto",
+            "step_overrides": {"perspective": True, "deskew": True},
+        },
+        sp_mask=None,
+    )
+    stages = explain_pipeline_stages(geo_ran)
+    names = [s["stage"] for s in stages]
+    assert names == [
+        "Perspective Correction",
+        "Adaptive Median (M1)",
+        "Document Deskew",
+        "Gaussian Denoiser",
+        "Illumination Norm (M2)",
+        "CLAHE Contrast (M3)",
+        "Unsharp Sharpening",
+    ]
+    assert stages[0]["status"] == "Ran"
+    assert stages[2]["status"] == "Ran"
+    assert "-7.50°" in stages[2]["detail"]
+
+    # Conditional geometry stages forced on but skipped (no quad / flat angle)
+    geo_skipped = SimpleNamespace(
+        detected_noises=[],
+        sigma_estimate=0.5,
+        applied_filters=[],
+        telemetry={
+            "perspective_applied": False,
+            "deskew_applied": False,
+            "deskew_angle_deg": 0.0,
+            "clahe_mode": "auto",
+            "step_overrides": {"perspective": True, "deskew": True},
+        },
+        sp_mask=None,
+    )
+    skipped_stages = explain_pipeline_stages(geo_skipped)
+    assert skipped_stages[0]["stage"] == "Perspective Correction"
+    assert skipped_stages[0]["status"] == "Skipped"
+    assert "4-corner" in skipped_stages[0]["detail"]
+    assert skipped_stages[2]["stage"] == "Document Deskew"
+    assert skipped_stages[2]["status"] == "Skipped"
+    assert "threshold" in skipped_stages[2]["detail"]
+

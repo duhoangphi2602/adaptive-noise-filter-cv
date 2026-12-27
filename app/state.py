@@ -24,12 +24,20 @@ def get_pipeline(config_path: str = "configs/default.yaml") -> AdaptiveNoiseFilt
 
 
 @st.cache_resource
-def get_ocr_evaluator() -> tuple[Any | None, str | None]:
-    """Lazy-load OcrEvaluator with graceful fallback if [ocr] extra is missing."""
-    try:
-        from noise_filter_cv.metrics.ocr_eval import OcrEvaluator
+def _load_ocr_evaluator(model_profile: str = "ch_v4") -> Any:
+    """Load and cache OcrEvaluator for a profile; raises on failure (no negative cache)."""
+    from noise_filter_cv.metrics.ocr_eval import OcrEvaluator, normalize_ocr_profile
 
-        return OcrEvaluator(), None
+    profile = normalize_ocr_profile(model_profile)
+    if profile == "ch_v4":
+        return OcrEvaluator()
+    return OcrEvaluator(model_profile=profile)
+
+
+def get_ocr_evaluator(model_profile: str = "ch_v4") -> tuple[Any | None, str | None]:
+    """Lazy-load OcrEvaluator with graceful fallback if [ocr] extra or weights are unavailable."""
+    try:
+        return _load_ocr_evaluator(model_profile), None
     except ImportError:
         msg = (
             "Optional `[ocr]` dependency (`rapidocr-onnxruntime`) is not installed. "
@@ -37,7 +45,7 @@ def get_ocr_evaluator() -> tuple[Any | None, str | None]:
         )
         return None, msg
     except (OSError, RuntimeError, ValueError) as exc:  # pragma: no cover - defensive runtime guard
-        return None, f"OCR evaluator could not be initialized: {exc}"
+        return None, f"OCR evaluator ({model_profile}) could not be initialized: {exc}"
 
 
 def _execute_pipeline_uncached(
@@ -165,10 +173,15 @@ def run_quick_inapp_benchmark(
     *,
     with_ocr: bool = False,
     seed: int = 42,
+    ocr_profile: str = "ch_v4",
 ) -> tuple[dict[str, Any] | None, str | None]:
     """Run quick synthetic benchmark into a temporary directory without mutating repo outputs."""
     if with_ocr:
-        evaluator, err = get_ocr_evaluator()
+        evaluator, err = (
+            get_ocr_evaluator()
+            if ocr_profile == "ch_v4"
+            else get_ocr_evaluator(model_profile=ocr_profile)
+        )
         if evaluator is None:
             return None, err
 
@@ -186,14 +199,17 @@ def run_quick_inapp_benchmark(
             raw_dir = _REPO_ROOT / "data" / "raw"
 
         with tempfile.TemporaryDirectory() as tmp_dir:
-            report = run_benchmark(
-                raw_dir=raw_dir,
-                output_dir=Path(tmp_dir),
-                config_path=cfg_path,
-                seed=int(seed),
-                quick=True,
-                with_ocr=bool(with_ocr),
-            )
+            bench_kwargs: dict[str, Any] = {
+                "raw_dir": raw_dir,
+                "output_dir": Path(tmp_dir),
+                "config_path": cfg_path,
+                "seed": int(seed),
+                "quick": True,
+                "with_ocr": bool(with_ocr),
+            }
+            if ocr_profile != "ch_v4":
+                bench_kwargs["ocr_profile"] = ocr_profile
+            report = run_benchmark(**bench_kwargs)
         return report, None
     except (ImportError, OSError, RuntimeError, ValueError) as exc:
         return None, f"In-app quick benchmark failed: {exc}"
