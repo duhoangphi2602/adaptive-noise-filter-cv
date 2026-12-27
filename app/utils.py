@@ -438,8 +438,22 @@ def find_text_focus_roi(image: np.ndarray, patch_px: int = 64) -> tuple[int, int
     return _coords_to_pct(int(rel_x) + x_off, int(rel_y) + y_off, w, h)
 
 
+def _detect_text_vertical_span(energy: np.ndarray) -> tuple[int, int] | None:
+    """Return (y_min, y_max) of rows carrying meaningful median-guarded stroke energy."""
+    if energy.size == 0:
+        return None
+    row_e = np.mean(energy, axis=1)
+    max_e = float(np.max(row_e))
+    if max_e <= 1e-3:
+        return None
+    active = np.where(row_e >= max(2.0, 0.2 * max_e))[0]
+    if active.size == 0:
+        return None
+    return (int(active[0]), int(active[-1]))
+
+
 def find_top_text_roi(image: np.ndarray, patch_px: int = 64) -> tuple[int, int]:
-    """Locate highest-stroke-energy text ROI in the upper 45% band, with global fallback."""
+    """Locate highest-stroke-energy text ROI in the upper band of actual text, with fallback."""
     if int(patch_px) < 1:
         raise ValueError(f"patch_px must be >= 1, got {patch_px}")
 
@@ -454,19 +468,30 @@ def find_top_text_roi(image: np.ndarray, patch_px: int = 64) -> tuple[int, int]:
     y_end_valid = (h - y_off) if h > ph else h
     x_end_valid = (w - x_off) if w > pw else w
 
-    top_limit = max(ph, int(0.45 * h))
-    y_end = max(y_off + 1, min(y_end_valid, top_limit)) if y_end_valid > y_off else y_end_valid
-    search_map = box_energy[y_off:y_end, x_off:x_end_valid]
+    span = _detect_text_vertical_span(energy)
+    if span is not None and y_end_valid > y_off:
+        text_y_min, text_y_max = span
+        band_half = max(ph // 2, int(0.35 * (text_y_max - text_y_min)))
+        y_start = min(max(y_off, text_y_min), y_end_valid - 1)
+        y_end = max(y_start + 1, min(y_end_valid, text_y_min + band_half + 1))
+        if text_y_min < int(0.45 * h):
+            y_end = max(y_start + 1, min(y_end, max(y_start + 1, int(0.45 * h))))
+        search_map = box_energy[y_start:y_end, x_off:x_end_valid]
+    else:
+        y_start = y_off
+        top_limit = max(ph, int(0.45 * h))
+        y_end = max(y_off + 1, min(y_end_valid, top_limit)) if y_end_valid > y_off else y_end_valid
+        search_map = box_energy[y_start:y_end, x_off:x_end_valid]
 
     if search_map.size == 0 or float(np.max(search_map)) <= 1e-3:
         return find_text_focus_roi(image, patch_px=patch_px)
 
     rel_y, rel_x = np.unravel_index(int(np.argmax(search_map)), search_map.shape)
-    return _coords_to_pct(int(rel_x) + x_off, int(rel_y) + y_off, w, h)
+    return _coords_to_pct(int(rel_x) + x_off, int(rel_y) + y_start, w, h)
 
 
 def find_bottom_text_roi(image: np.ndarray, patch_px: int = 64) -> tuple[int, int]:
-    """Locate highest-stroke-energy text ROI in the lower 45% band, with global fallback."""
+    """Locate highest-stroke-energy text ROI in the lower band of actual text, with fallback."""
     if int(patch_px) < 1:
         raise ValueError(f"patch_px must be >= 1, got {patch_px}")
 
@@ -481,9 +506,22 @@ def find_bottom_text_roi(image: np.ndarray, patch_px: int = 64) -> tuple[int, in
     y_end_valid = (h - y_off) if h > ph else h
     x_end_valid = (w - x_off) if w > pw else w
 
-    bot_start = min(h - ph, int(0.55 * h))
-    y_start = min(max(y_off, bot_start), max(y_off, y_end_valid - 1))
-    search_map = box_energy[y_start:y_end_valid, x_off:x_end_valid]
+    span = _detect_text_vertical_span(energy)
+    if span is None:
+        return find_text_focus_roi(image, patch_px=patch_px)
+
+    text_y_min, text_y_max = span
+    if text_y_max < int(0.55 * h) and (text_y_max - text_y_min) <= ph:
+        return find_text_focus_roi(image, patch_px=patch_px)
+
+    band_half = max(ph // 2, int(0.35 * (text_y_max - text_y_min)))
+    band_top = max(y_off, text_y_max - band_half)
+    band_bot = min(y_end_valid, max(band_top + 1, text_y_max + 1))
+    if text_y_max >= int(0.55 * h):
+        band_top = max(band_top, min(max(y_off, y_end_valid - 1), int(0.55 * h)))
+        band_bot = max(band_top + 1, band_bot)
+    y_start = min(band_top, max(y_off, y_end_valid - 1))
+    search_map = box_energy[y_start:band_bot, x_off:x_end_valid]
 
     if search_map.size == 0 or float(np.max(search_map)) <= 1e-3:
         return find_text_focus_roi(image, patch_px=patch_px)
