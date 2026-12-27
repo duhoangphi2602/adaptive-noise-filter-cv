@@ -5,6 +5,7 @@ import importlib
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -16,11 +17,19 @@ from app.utils import (
     decode_uploaded_image,
     discover_config_files,
     draw_roi_box,
+    estimate_uneven_illumination,
+    explain_pipeline_stages,
     filter_benchmark_results,
+    find_text_focus_roi,
+    format_benchmark_value,
+    get_burst_presets,
+    get_studio_presets,
     load_sample_catalog,
     overlay_sp_mask,
     parse_benchmark_report_json,
     render_ocr_diff_html,
+    resolve_studio_step_overrides,
+    summarize_benchmark_takeaways,
     to_display_rgb,
 )
 
@@ -169,6 +178,16 @@ def test_render_ocr_diff_html_escaping_and_ops() -> None:
     assert "ocr-diff-insert" in rendered
     assert "ocr-diff-replace" in rendered
     assert "H0A" in rendered and "HÓA" in rendered
+    # WCAG 2.2 non-color-only cues
+    assert 'data-op="equal"' in rendered
+    assert 'data-op="delete"' in rendered
+    assert 'data-op="insert"' in rendered
+    assert 'data-op="replace"' in rendered
+    assert "\u2212" in rendered
+    assert 'aria-label="removed"' in rendered
+    assert "+" in rendered
+    assert 'aria-label="added"' in rendered
+    assert 'title="Replaced token"' in rendered
 
 
 @pytest.mark.parametrize(
@@ -325,3 +344,422 @@ def test_dependency_and_import_isolation(monkeypatch: pytest.MonkeyPatch) -> Non
 
     importlib.reload(app)
     importlib.reload(app.utils)
+
+
+def _make_text_corner_document(h: int = 240, w: int = 320) -> np.ndarray:
+    """Create a synthetic white document with dense text strokes in top-left only."""
+    doc = np.full((h, w, 3), 248, dtype=np.uint8)
+    cv2.putText(doc, "INVOICE #42", (18, 48), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (15, 15, 15), 2)
+    cv2.putText(doc, "TOTAL $99.00", (18, 76), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (20, 20, 20), 2)
+    return doc
+
+
+def test_find_text_focus_roi_text_noisy_blank_tiny_and_validation() -> None:
+    doc = _make_text_corner_document()
+    x_pct, y_pct = find_text_focus_roi(doc, patch_px=64)
+    assert 0 <= x_pct <= 45
+    assert 0 <= y_pct <= 45
+    assert (x_pct, y_pct) != (50, 50)
+
+    # S&P impulses should be suppressed by median guard so ROI still locks onto text
+    noisy_doc = apply_synthetic_degradation(doc, sp_ratio=0.08, seed=42)
+    nx_pct, ny_pct = find_text_focus_roi(noisy_doc, patch_px=64)
+    assert 0 <= nx_pct <= 45
+    assert 0 <= ny_pct <= 45
+
+    # Uniform / blank image falls back to center (50, 50)
+    blank = np.full((160, 200, 3), 250, dtype=np.uint8)
+    assert find_text_focus_roi(blank, patch_px=64) == (50, 50)
+
+    # Tiny image smaller than patch_px does not crash and stays in [0, 100]
+    tiny = np.full((20, 24, 3), 240, dtype=np.uint8)
+    tiny[5:12, 4:14] = 20
+    tx, ty = find_text_focus_roi(tiny, patch_px=64)
+    assert 0 <= tx <= 100 and 0 <= ty <= 100
+
+    with pytest.raises(ValueError, match="patch_px"):
+        find_text_focus_roi(doc, patch_px=0)
+
+
+@pytest.mark.parametrize("shadow_mode", ["diagonal", "radial"])
+def test_estimate_uneven_illumination_shadows_sp_guard_and_edges(shadow_mode: str) -> None:
+    clean_doc = _make_text_corner_document(160, 200)
+    assert estimate_uneven_illumination(clean_doc, is_document=True) is False
+
+    shadowed = apply_synthetic_degradation(clean_doc, shadow_mode=shadow_mode, seed=42)
+    assert estimate_uneven_illumination(shadowed, is_document=True) is True
+    assert estimate_uneven_illumination(shadowed, is_document=False) is False
+
+    # Heavy S&P (p=0.25) + shadow still triggers True thanks to median guard
+    heavy_sp_shadow = apply_synthetic_degradation(
+        clean_doc, sp_ratio=0.25, shadow_mode=shadow_mode, seed=42
+    )
+    assert estimate_uneven_illumination(heavy_sp_shadow, is_document=True) is True
+
+    # Uniform dark document (median p90 < 0.72) triggers True; tiny (3, 3) image is safe
+    dark_doc = np.full((64, 64, 3), 120, dtype=np.uint8)
+    assert estimate_uneven_illumination(dark_doc, is_document=True) is True
+
+    tiny_3x3 = np.full((3, 3, 3), 240, dtype=np.uint8)
+    assert estimate_uneven_illumination(tiny_3x3, is_document=True) is False
+
+
+def test_get_studio_and_burst_presets_exact_keys_and_fields() -> None:
+    studio = get_studio_presets()
+    assert set(studio.keys()) == {
+        "Demo: Mixed Noise + Shadow",
+        "Demo: Heavy S&P + Gaussian",
+        "Demo: Low-Light Receipt",
+        "Clean Document (Auto-Skip)",
+        "Custom",
+    }
+    required_studio = {
+        "sample_prefix",
+        "sp_ratio",
+        "gauss_sigma",
+        "shadow_mode",
+        "seed",
+        "auto_restore",
+        "gaussian_mode",
+        "clahe_mode",
+        "steps",
+    }
+    for name, cfg in studio.items():
+        if name == "Custom":
+            assert cfg == {"custom": True}
+        else:
+            assert required_studio <= set(cfg.keys())
+    clean_cfg = studio["Clean Document (Auto-Skip)"]
+    assert clean_cfg["sp_ratio"] == 0.0
+    assert clean_cfg["gauss_sigma"] == 0.0
+    assert clean_cfg["shadow_mode"] == "off"
+
+    burst = get_burst_presets()
+    assert set(burst.keys()) == {
+        "Hand-Held Dark Receipt (5 Frames)",
+        "Heavy Shake + Low Light (7 Frames)",
+        "Fallback Demo (<3 Frames)",
+        "Custom",
+    }
+    required_burst = {
+        "num_frames",
+        "sigma",
+        "max_shift_px",
+        "brightness_scale",
+        "seed",
+        "illumination",
+        "clahe_mode",
+    }
+    for name, cfg in burst.items():
+        if name == "Custom":
+            assert cfg == {"custom": True}
+        else:
+            assert required_burst <= set(cfg.keys())
+    assert burst["Fallback Demo (<3 Frames)"]["num_frames"] == 2
+
+
+def test_resolve_studio_step_overrides_modes_and_validation() -> None:
+    auto_modes = {
+        "adaptive_median": "Auto",
+        "gaussian": "Auto",
+        "illumination": "Auto",
+        "clahe": "Auto",
+        "sharpening": "Auto",
+    }
+    assert resolve_studio_step_overrides(auto_modes, uneven_illum=True) == {"illumination": True}
+    assert resolve_studio_step_overrides(auto_modes, uneven_illum=False) == {"illumination": False}
+
+    force_modes = {step: "Force On" for step in auto_modes}
+    assert resolve_studio_step_overrides(force_modes, uneven_illum=False) == {
+        step: True for step in auto_modes
+    }
+
+    off_modes = {step: "Off" for step in auto_modes}
+    assert resolve_studio_step_overrides(off_modes, uneven_illum=True) == {
+        step: False for step in auto_modes
+    }
+
+    with pytest.raises(ValueError, match="Unknown studio step"):
+        resolve_studio_step_overrides({"bogus_step": "Auto"}, uneven_illum=False)
+
+    with pytest.raises(ValueError, match="Unsupported mode"):
+        resolve_studio_step_overrides({"gaussian": "Always"}, uneven_illum=False)
+
+
+def test_explain_pipeline_stages_clean_mixed_and_burst() -> None:
+    clean_res = SimpleNamespace(
+        detected_noises=[],
+        sigma_estimate=0.4,
+        applied_filters=[],
+        telemetry={"clahe_mode": "auto"},
+        sp_mask=None,
+    )
+    clean_stages = explain_pipeline_stages(clean_res)
+    assert len(clean_stages) == 5
+    assert all(stage["status"] == "Skipped" for stage in clean_stages)
+
+    sp_mask = np.zeros((10, 10), dtype=bool)
+    sp_mask[0, :3] = True
+    mixed_res = SimpleNamespace(
+        detected_noises=["salt_pepper", "gaussian"],
+        sigma_estimate=16.5,
+        applied_filters=[
+            "adaptive_median",
+            "nlm",
+            "illumination_normalize",
+            "clahe",
+            "sharpen_unsharp",
+        ],
+        telemetry={
+            "illumination_applied": True,
+            "clahe_mode": "auto",
+            "clahe_triggered": True,
+            "clahe_reason": "low contrast",
+        },
+        sp_mask=sp_mask,
+    )
+    mixed_stages = explain_pipeline_stages(mixed_res)
+    assert [s["stage"] for s in mixed_stages] == [
+        "Adaptive Median (M1)",
+        "Gaussian Denoiser",
+        "Illumination Norm (M2)",
+        "CLAHE Contrast (M3)",
+        "Unsharp Sharpening",
+    ]
+    assert all(s["status"] == "Ran" for s in mixed_stages)
+    assert "3 px flagged" in mixed_stages[0]["detail"]
+    assert "nlm" in mixed_stages[1]["detail"]
+    assert "low contrast" in mixed_stages[3]["detail"]
+
+    burst_res = SimpleNamespace(
+        detected_noises=["burst"],
+        sigma_estimate=4.2,
+        applied_filters=["burst_orb_homography", "wiener"],
+        telemetry={"burst_method": "orb_homography", "clahe_mode": "off"},
+        sp_mask=None,
+    )
+    burst_stages = explain_pipeline_stages(burst_res)
+    assert burst_stages[0]["stage"] == "Burst Alignment"
+    assert burst_stages[0]["status"] == "Ran"
+    assert "orb_homography" in burst_stages[0]["detail"]
+
+    fallback_res = SimpleNamespace(
+        detected_noises=["burst"],
+        sigma_estimate=10.0,
+        applied_filters=["burst_fallback_single_frame", "wiener"],
+        telemetry={"clahe_mode": "auto"},
+        sp_mask=None,
+    )
+    fb_stages = explain_pipeline_stages(fallback_res)
+    assert fb_stages[0]["stage"] == "Burst Alignment"
+    assert fb_stages[0]["status"] == "Skipped"
+    assert "< 3 frames" in fb_stages[0]["detail"]
+
+
+def test_summarize_benchmark_takeaways_bundled_and_partial() -> None:
+    bundled_path = _REPO_ROOT / "app" / "assets" / "sample_benchmark_report.json"
+    payload = json.loads(bundled_path.read_text(encoding="utf-8"))
+    assert payload["schema_version"] == "0.2.0"
+
+    takeaways = summarize_benchmark_takeaways(
+        payload["results"], payload.get("ocr_by_language")
+    )
+    assert takeaways["total_rows"] == len(payload["results"])
+    assert takeaways["total_scenarios"] > 0
+    assert takeaways["best_psnr_method"] is not None
+    assert takeaways["best_psnr_gain_db"] is not None and takeaways["best_psnr_gain_db"] > 0.0
+    assert takeaways["best_en_cer_method"] is not None
+    assert takeaways["best_en_cer_drop"] is not None and takeaways["best_en_cer_drop"] > 0.0
+    assert (
+        takeaways["burst_vs_single_psnr_gain_db"] is not None
+        and takeaways["burst_vs_single_psnr_gain_db"] > 0.0
+    )
+
+    # Partial payloads missing no_filter, burst, or OCR must return None cleanly
+    partial = summarize_benchmark_takeaways(
+        [{"scenario": "gaussian_sigma=10", "method": "adaptive_auto", "mean_psnr_db": 31.2}],
+        ocr_by_language={"en": {"summary_by_method": {"adaptive_auto": {"mean_cer": 0.02}}}},
+    )
+    assert partial["best_psnr_method"] is None
+    assert partial["best_psnr_gain_db"] is None
+    assert partial["best_en_cer_method"] is None
+    assert partial["best_en_cer_drop"] is None
+    assert partial["burst_vs_single_psnr_gain_db"] is None
+    assert partial["total_scenarios"] == 1
+    assert partial["total_rows"] == 1
+
+    empty = summarize_benchmark_takeaways([], ocr_by_language=None)
+    assert empty["total_rows"] == 0 and empty["total_scenarios"] == 0
+    assert empty["best_psnr_method"] is None
+
+
+@pytest.mark.parametrize(
+    ("value", "decimals", "expected"),
+    [
+        (None, 2, "\u2014"),
+        (float("nan"), 2, "\u2014"),
+        (float("inf"), 2, "\u2014"),
+        (float("-inf"), 2, "\u2014"),
+        (True, 2, "\u2014"),
+        (False, 2, "\u2014"),
+        ("not-a-number", 2, "\u2014"),
+        (12, 0, "12"),
+        (3.14159, 2, "3.14"),
+        (0.0567, 3, "0.057"),
+    ],
+)
+def test_format_benchmark_value(value: object, decimals: int, expected: str) -> None:
+    assert format_benchmark_value(value, decimals=decimals) == expected
+
+
+def test_format_benchmark_value_invalid_decimals() -> None:
+    with pytest.raises(ValueError, match="decimals"):
+        format_benchmark_value(1.5, decimals=-1)
+
+
+def test_export_utils_import_isolation() -> None:
+    """app/export_utils.py must not import streamlit, plotly, docx, or openpyxl at top level."""
+    export_path = Path(__file__).resolve().parents[1] / "app" / "export_utils.py"
+    tree = ast.parse(export_path.read_text(encoding="utf-8"), filename=str(export_path))
+    forbidden = {"streamlit", "plotly", "docx", "openpyxl"}
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                assert alias.name.split(".")[0] not in forbidden
+        elif isinstance(node, ast.ImportFrom) and node.module is not None:
+            assert node.module.split(".")[0] not in forbidden
+
+
+def test_export_utils_image_markdown_csv_json() -> None:
+    import json
+
+    from app.export_utils import (
+        build_benchmark_csv_bytes,
+        build_benchmark_json_bytes,
+        build_ocr_markdown_report,
+        encode_image_jpg,
+        encode_image_pdf,
+        encode_image_png,
+    )
+
+    img = np.full((64, 80, 3), 230, dtype=np.uint8)
+    img[16:40, 20:60] = (20, 40, 200)
+
+    png_bytes = encode_image_png(img)
+    jpg_bytes = encode_image_jpg(img, quality=90)
+    pdf_bytes = encode_image_pdf(img, resolution=150.0)
+    assert png_bytes.startswith(b"\x89PNG")
+    assert jpg_bytes.startswith(b"\xff\xd8\xff")
+    assert pdf_bytes.startswith(b"%PDF")
+
+    md = build_ocr_markdown_report(
+        title="Studio OCR Test",
+        after_text="INVOICE TOTAL $125.00",
+        before_text="INV0ICE T0TAL $125.00",
+        before_conf=0.72,
+        after_conf=0.96,
+        cer_before=0.10,
+        cer_after=0.01,
+        wer_before=0.20,
+        wer_after=0.02,
+        detected_noises=["salt_pepper", "gaussian"],
+        applied_filters=["adaptive_median", "nlm"],
+        latency_ms=42.5,
+    )
+    assert "# Studio OCR Test" in md
+    assert "INVOICE TOTAL $125.00" in md
+    assert "0.720 -> 0.960" in md
+    assert "0.100 -> 0.010" in md
+    assert "adaptive_median -> nlm" in md
+
+    sample_report = {
+        "schema_version": "0.2.0",
+        "seed": 42,
+        "quick": True,
+        "ocr_engine": "rapidocr-onnxruntime==1.4.4",
+        "eval_images": ["chelsea_bgr.png"],
+        "eval_document_images": ["doc_en_invoice_01.png"],
+        "results": [
+            {"scenario": "document_shadow_sigma=10", "method": "no_filter", "mean_psnr_db": 9.3},
+            {
+                "scenario": "document_shadow_sigma=10",
+                "method": "adaptive_auto_v020",
+                "mean_psnr_db": 21.5,
+            },
+        ],
+    }
+    csv_bytes = build_benchmark_csv_bytes(sample_report["results"])
+    assert csv_bytes.startswith(b"\xef\xbb\xbf")
+    csv_text = csv_bytes.decode("utf-8-sig")
+    assert "scenario,method,mean_psnr_db" in csv_text
+    assert "adaptive_auto_v020" in csv_text
+    assert build_benchmark_csv_bytes([]) == b"\xef\xbb\xbf"
+
+    json_bytes = build_benchmark_json_bytes(sample_report)
+    assert json.loads(json_bytes.decode("utf-8")) == sample_report
+
+
+def test_export_utils_docx_and_excel() -> None:
+    import io
+
+    docx = pytest.importorskip("docx")
+    openpyxl = pytest.importorskip("openpyxl")
+
+    from app.export_utils import build_benchmark_excel_bytes, build_ocr_docx_bytes
+
+    img = np.full((64, 80, 3), 240, dtype=np.uint8)
+    docx_bytes = build_ocr_docx_bytes(
+        title="DOCX Export Test",
+        after_text="TOTAL $125.00",
+        before_text="T0TAL $125.00",
+        before_conf=0.70,
+        after_conf=0.95,
+        cer_before=0.12,
+        cer_after=0.00,
+        detected_noises=["gaussian"],
+        applied_filters=["bilateral"],
+        latency_ms=18.2,
+        restored_image=img,
+    )
+    doc = docx.Document(io.BytesIO(docx_bytes))
+    full_text = "\n".join(p.text for p in doc.paragraphs)
+    assert "DOCX Export Test" in full_text
+    assert "TOTAL $125.00" in full_text
+    assert len(doc.tables) == 1
+    assert len(doc.inline_shapes) == 1
+
+    report = {
+        "schema_version": "0.2.0",
+        "seed": 42,
+        "quick": False,
+        "ocr_engine": "rapidocr-onnxruntime==1.4.4",
+        "eval_images": ["chelsea_bgr.png"],
+        "eval_document_images": ["doc_en_invoice_01.png"],
+        "results": [
+            {"scenario": "document_shadow_sigma=10", "method": "no_filter", "mean_psnr_db": 9.3},
+            {
+                "scenario": "document_shadow_sigma=10",
+                "method": "adaptive_auto_v020",
+                "mean_psnr_db": 21.5,
+            },
+        ],
+        "ocr_by_language": {
+            "en": {
+                "documents": ["doc_en_invoice_01.png"],
+                "summary_by_method": {
+                    "adaptive_auto_v020": {
+                        "count": 1,
+                        "mean_cer": 0.0183,
+                        "mean_wer": 0.1443,
+                        "mean_ocr_confidence": 0.9835,
+                    }
+                },
+            }
+        },
+    }
+    xlsx_bytes = build_benchmark_excel_bytes(report)
+    wb = openpyxl.load_workbook(io.BytesIO(xlsx_bytes))
+    assert wb.sheetnames == ["Summary", "Full_Results", "OCR_By_Language"]
+    assert wb["Summary"]["B2"].value == "0.2.0"
+    assert wb["Full_Results"]["A2"].value == "document_shadow_sigma=10"
+    assert wb["OCR_By_Language"]["A2"].value == "en"
