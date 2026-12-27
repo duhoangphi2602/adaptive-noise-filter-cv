@@ -25,7 +25,7 @@ Tab 1 là phòng thí nghiệm tương tác cho **1 ảnh tài liệu (hoặc �
 
 ---
 
-## 2. Hướng dẫn cầm tay chỉ việc từng bước (8 ảnh infographic chú thích tiếng Việt chi tiết)
+## 2. Hướng dẫn cầm tay chỉ việc từng bước (10 ảnh infographic chú thích tiếng Việt chi tiết)
 
 Mỗi ảnh bên dưới đều tích hợp sẵn **thanh tiêu đề**, **khung/oval/mũi tên đỏ đánh số**, và **bảng chú thích 2 cột tiếng Việt ngay dưới ảnh** giải thích rõ **(a) Tên thành phần**, **(b) Chức năng là gì**, và **(c) Khi thay đổi / bấm thì kết quả ra sao**.
 
@@ -74,6 +74,19 @@ Mỗi ảnh bên dưới đều tích hợp sẵn **thanh tiêu đề**, **khung
 - **`⑤` `Download PNG` / `JPG` / `PDF`:** Xuất ngay ảnh đã phục hồi về máy.
 
 ![Step 3B: Chế độ Split Comparison, lớp phủ S&P Mask và xuất ảnh](images/tab1/step03b-split-spmask-export.png)
+
+---
+
+### Step 3C — Mở bung `Advanced Per-Step Overrides (Ablation)` & ép từng tầng lọc (`①` → `⑦`)
+- **`①` Expander `Advanced Per-Step Overrides (Ablation)`:** Mở bung toàn bộ 7 tầng lọc; mỗi tầng có 3 chế độ **`Auto`** (tự quyết), **`Force On`** (ép luôn chạy), **`Off`** (ép bỏ qua).
+- **`②` `0a. Perspective Correction` & `0b. Document Deskew`:** Hiệu chỉnh hình học cổ điển opt-in (nắn phối cảnh 4 góc & xoay thẳng trang nghiêng ±15°, có fallback an toàn trên ảnh phẳng).
+- **`③` `1. Adaptive Median (M1)` & `2. Gaussian Denoiser`:** Tầng xóa xung S&P (bảo vệ nét chữ) và tầng khử nhiễu hạt mịn (Wiener / Bilateral / NLM).
+- **`④` `3. Illumination Norm (M2)`:** Chuẩn hóa ánh sáng nền và khử bóng đèn bàn.
+- **`⑤` `4. CLAHE Contrast (M3)` = `Force On`:** Ghi đè tự động để ép chèn bước `clahe` (`reason=manual_on`) ngay trước `sharpen_unsharp_mask`.
+- **`⑥` `5. Unsharp Sharpening`:** Làm sắc cạnh ký tự sau khi khử nhiễu.
+- **`⑦` Hero Status Banner cập nhật tức thì:** Số bộ lọc tăng từ **`4 → 5`** (`adaptive_median → bilateral → illumination_normalize → clahe → sharpen_unsharp_mask`, `Latency: 390.2 ms`).
+
+![Step 3C: Mở bung 7-step Overrides (Ablation) và ép CLAHE Force On](images/tab1/step03c-ablation-overrides-open.png)
 
 ---
 
@@ -132,6 +145,14 @@ Mỗi ảnh bên dưới đều tích hợp sẵn **thanh tiêu đề**, **khung
   - **`④`** Dùng **`Quick Copy OCR Result`** hoặc 3 nút tải **`TXT` / `Markdown` / `Word (.docx)`** bên dưới để lưu kết quả.
 
 ![Step 7: OCR tiếng Việt có dấu bằng PP-OCRv6 vi (CER 0.082)](images/tab1/step07-ocr-vi-v6.png)
+
+---
+
+### Step 7B — Đối chứng trực tiếp `ch_v4` (mất dấu) vs `vi_v6` (đủ dấu) trên cùng hóa đơn tiếng Việt (`①` → `④`)
+- **`①` & `②` Trên (`ch_v4` mặc định):** Dù **`Conf = 0.962`** nhưng mất sạch dấu tiếng Việt (`CER = 0.212`, `WER = 0.812`) → đọc thành `'HOA DON BAN LE CONG HOA XA HOI CHU NGHIA VIET NAM Cura hang:Thiet bi Quang hoc Minh Khang...'`.
+- **`③` & `④` Dưới (`vi_v6` tiếng Việt):** Đổi sang **`PP-OCRv6 vi`** giúp **`CER` giảm gần 2,6× (`0.212 → 0.082`)**, **`WER` giảm (`0.812 → 0.656`)** và đọc đầy đủ dấu thanh tiếng Việt (`'HÓA ĐƠNBÁNLẺ CỘNGHÒAXÃ HỘI CHỦNGHĨA VIỆTNAM Cửa hàng: Thiết bịQuang học MinhKhang...'`).
+
+![Step 7B: Đối chứng trực tiếp ch_v4 mất dấu vs vi_v6 đủ dấu trên doc_vi_invoice_01.png](images/tab1/step07b-vi-chv4-vs-viv6.png)
 
 ---
 
