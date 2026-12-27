@@ -45,3 +45,12 @@ Mọi agent (chính, subagent, reviewer) khi làm việc trong repository `adapt
   5. CLI smoke test: `uv run python -m noise_filter_cv.pipeline --help`
 - **Merge Gate:** Chỉ được commit & merge Pull Request vào `main` sau khi **Independent Reviewer Agent** (chạy ở phiên tách biệt) chốt **PASS** và CI trên PR xanh 100%.
 
+## 6. Chiến lược Nhánh Triển khai & Release (`main` vs `deploy/streamlit-cloud`)
+- **Hai nhánh dài hạn:**
+  - `main`: Nguồn sự thật cho CI/CD; `pyproject.toml` và `requirements.txt` chỉ giữ **core dependencies** (không đưa `[ocr]` / `[demo]` vào `[project.dependencies]`).
+  - `deploy/streamlit-cloud`: Nhánh triển khai production riêng cho bản demo live tại `https://ocr-filter-studio.streamlit.app/`, có thêm các gói `[ocr]` (`rapidocr-onnxruntime>=1.3.0`) và `[demo]` (`streamlit>=1.38.0`, `plotly>=5.22.0`, `pillow>=10.0.0`) trong `[project.dependencies]`.
+- **Quy tắc một chiều (BẮT BUỘC):** **TUYỆT ĐỐI KHÔNG** merge `deploy/streamlit-cloud` ngược về `main` (chỉ đồng bộ một chiều `main` → `deploy/streamlit-cloud`).
+- **Local CI Parity trước khi merge vào `main`:** Với mọi thay đổi code/config/dependency, chạy đầy đủ trước khi merge: `uv lock --check`, `uv export` diff = 0 trên `requirements.txt` và `requirements-dev.txt`, `uv run ruff check src/ tests/ app/`, `uv run pytest -v --cov=noise_filter_cv --cov-report=term-missing --cov-fail-under=85`, và CLI smoke test (`uv run python -m noise_filter_cv.pipeline --help`).
+- **Dọn nhánh ngắn hạn:** Sau khi merge xong các nhánh `feat/*`, `fix/*`, `docs/*` (hoặc `chore/*`), bắt buộc xóa nhánh đã merge cả local (`git branch -d <branch>`) lẫn remote (`git push origin --delete <branch>` nếu đã push).
+- Xem hướng dẫn đồng bộ triển khai & release chi tiết tại [`docs/deployment.md`](docs/deployment.md).
+

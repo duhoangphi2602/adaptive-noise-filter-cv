@@ -265,4 +265,5 @@ Kết quả dưới đây được đo thực tế từ lệnh `uv run python -m
 - [Đặc tả Module & API (`docs/spec.md`)](docs/spec.md)
 - [Giao thức Đánh giá & Benchmark (`docs/evaluation.md`)](docs/evaluation.md)
 - [Đặc tả Giao diện Demo Studio (`docs/demo-spec.md`)](docs/demo-spec.md)
+- [Hướng dẫn Triển khai & Release (`docs/deployment.md`)](docs/deployment.md)
 - [Quy tắc phát triển & Nghiệm thu (`AGENTS.md`)](AGENTS.md)
