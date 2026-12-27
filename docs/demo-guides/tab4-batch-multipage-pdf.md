@@ -16,7 +16,7 @@ Tab 4 biến pipeline thích nghi từ công cụ xử lý từng ảnh lẻ th�
 1. **Nạp lô hỗn hợp linh hoạt:** Nhận đồng thời nhiều ảnh (`PNG`, `JPG`, `JPEG`, `BMP`, `WEBP`, `TIFF`) và PDF nhiều trang (tối đa **50 trang/PDF**, raster hóa ở `150` / `200` / `300 DPI` qua `pypdfium2`).
 2. **Thích nghi riêng cho từng trang:** Mỗi trang trong lô được tự động ước lượng bóng đổ (`M2`), phân loại nhiễu, chọn bộ lọc tối ưu riêng (`bilateral` cho nhiễu vừa vs `nlm` cho nhiễu nặng/tối góc) cùng các tùy chọn opt-in `Perspective`, `Deskew`, `CLAHE Mode` (`auto` / `off` / `on`).
 3. **Batch OCR đa ngôn ngữ (`ch_v4` vs `vi_v6`):** Hỗ trợ nhận dạng văn bản song song từng trang, hiển thị `Mean OCR Conf` và đối chứng trực tiếp độ chính xác dấu thanh tiếng Việt giữa `PP-OCRv4 ch` và `PP-OCRv6 vi`.
-4. **Xuất bản tức thì & an toàn dữ liệu:** Ghép toàn bộ trang đã phục hồi thành **`batch_restored.pdf`** hoặc đóng gói **`batch_restored.zip`** (gồm ảnh PNG đã lọc, OCR TXT/MD từng trang và `combined_ocr.txt`). Tích hợp **Signature Guard** tự xóa kết quả cũ khi đổi file/tùy chọn và bắt lỗi PDF hỏng êm ái không văng traceback.
+4. **Xuất bản tức thì & an toàn dữ liệu:** Ghép toàn bộ trang đã phục hồi thành **`batch_restored.pdf`** (`%PDF-1.4`) hoặc đóng gói **`batch_restored.zip`** (gồm `images/*.png`, `ocr/*.txt`, `ocr/*.md`, `ocr/combined_ocr.txt` và `manifest.json`). Tích hợp **Signature Guard** tự xóa kết quả cũ khi đổi file/tùy chọn và bắt lỗi PDF hỏng êm ái không văng traceback.
 
 ---
 
@@ -57,8 +57,8 @@ Mỗi ảnh đều có **thanh tiêu đề `#0F172A`**, **khung/oval/mũi tên �
   - `sample_multipage_2p.pdf — Page 1`: `gaussian` | `bilateral -> illumination_normalize -> sharpen_unsharp_mask` (`410.9 ms`).
   - `sample_multipage_2p.pdf — Page 2`: `gaussian` | `bilateral -> sharpen_unsharp_mask`.
   - `03_doc_vi_low_light_shadow.png`: `gaussian` | `nlm -> illumination_normalize -> sharpen_unsharp_mask` (`663.6 ms`).
-- **`③` `Download Multi-Page PDF`:** Ghép 3 trang đã phục hồi thành **`batch_restored.pdf`**.
-- **`④` `Download Batch ZIP (PNGs + OCR TXT/MD)`:** Đóng gói ảnh PNG, OCR TXT/MD từng trang và `combined_ocr.txt` trong **`batch_restored.zip`**.
+- **`③` `Download Multi-Page PDF`:** Ghép 3 trang đã phục hồi thành **`batch_restored.pdf`** (`830,083 B`, chuẩn `%PDF-1.4`).
+- **`④` `Download Batch ZIP (PNGs + OCR TXT/MD)`:** Đóng gói **`batch_restored.zip`** (`3,100,746 B`) gồm `images/*.png`, `ocr/*.txt`, `ocr/*.md`, `ocr/combined_ocr.txt` và `manifest.json`.
 - **`⑤` Cấu hình OCR đang áp dụng:** `Run Batch OCR = ON` + `Default (PP-OCRv4 ch — EN/ZH)`.
 
 ![Step 3: Kết quả xử lý lô, bảng tóm tắt và thanh xuất PDF/ZIP](images/tab4/step03-results-kpis-table-exports.png)
@@ -91,9 +91,10 @@ Mỗi ảnh đều có **thanh tiêu đề `#0F172A`**, **khung/oval/mũi tên �
 ### Step 6 — Chuyển sang `vi_v6` (`PP-OCRv6 vi`): Khôi phục trọn vẹn dấu tiếng Việt (`①` → `④`)
 - **`①` `OCR Model Profile = vi_v6`:** Chuyển sang `Vietnamese Diacritics (PP-OCRv6 vi)` rồi bấm `Process Batch` chạy lại.
 - **`②` `Page Preview = Trang 3 (VI)`:** Mở lại đúng `03_doc_vi_low_light_shadow.png` để so sánh 1-1 với Step 5.
-- **`③` `After (Restored Page)`:** Ảnh đầu ra giữ nguyên chất lượng sạch bóng đổ nhờ cache Streamlit (`Total Latency = 1471.4 ms`, `Mean OCR Conf = 0.831`).
+- **`③` `After (Restored Page)`:** Ảnh đầu ra giữ nguyên chất lượng sạch bóng đổ nhờ `@st.cache_data` trong `app/state.py` (`Mean OCR Conf = 0.831` cho cả `ch_v4` `0.8310` lẫn `vi_v6` `0.8314`, nhưng phân bố theo trang khác nhau).
 - **`④` OCR Text từ `vi_v6` (đủ dấu thanh & `đ`):**
   - `"HÓA ĐƠNBÁN LẺ CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆTNAM Cửa hàng:Thiết bị Quang học Minh Khang Sản phẩm: Bộ lọc ánh sáng số lượng 2 Tổng tiền:125.000đ"`
+  - *Lưu ý thực nghiệm:* Trên trang 3 tiếng Việt, `ch_v4` đạt confidence thô cao hơn (`0.9323` vs `0.9126`) nhưng **mất hầu hết dấu thanh**; điều này cho thấy không thể chỉ nhìn `OCR Conf` để đánh giá chất lượng tiếng Việt.
 
 ![Step 6: Trang 3 tiếng Việt với profile vi_v6 đủ dấu](images/tab4/step06-preview-page3-vi-viv6.png)
 
@@ -124,7 +125,7 @@ Mỗi ảnh đều có **thanh tiêu đề `#0F172A`**, **khung/oval/mũi tên �
 |---|---|---|
 | **UC-1: Khởi tạo & kiểm tra rỗng** | Mở Tab 4 khi chưa tải file | Nút `Process Batch` bị khóa, banner hướng dẫn rõ ràng |
 | **UC-2: Số hóa lô hỗn hợp PDF + ảnh** | `sample_multipage_2p.pdf` (2 trang) + `03_doc_vi_low_light_shadow.png`, `200 DPI`, `Deskew=ON`, `M2=ON`, `OCR=ON (ch_v4)` | **`3` trang**, **`1471.4 ms`**, **`Mean OCR Conf = 0.831`**, xuất đủ `batch_restored.pdf` và `batch_restored.zip` |
-| **UC-3: So sánh `ch_v4` vs `vi_v6` tiếng Việt** | Trang 3 (`03_doc_vi_low_light_shadow.png`), đổi `OCR Model Profile` sang `vi_v6` | `ch_v4`: `HOA DON BAN LE ... Cura hang ... 125.000d` → `vi_v6`: **`HÓA ĐƠNBÁN LẺ ... Cửa hàng ... 125.000đ`** |
+| **UC-3: So sánh `ch_v4` vs `vi_v6` tiếng Việt** | Trang 3 (`03_doc_vi_low_light_shadow.png`), đổi `OCR Model Profile` sang `vi_v6` | `ch_v4` (conf `0.9323`, mean `0.8310`): `HOA DON BAN LE ... Cura hang ... 125.000d` → `vi_v6` (conf `0.9126`, mean `0.8314`): **`HÓA ĐƠNBÁN LẺ ... Cửa hàng ... 125.000đ`** |
 | **UC-4: Chống tải nhầm cấu hình cũ** | Đổi bất kỳ tùy chọn hoặc danh sách file sau khi đã chạy | Tự xóa kết quả cũ và hiện banner `Signature Guard` |
 | **UC-5: An toàn trước PDF hỏng** | Tải `corrupt_doc.pdf` (`61.0 B`) rồi bấm `Process Batch` | Warning nêu rõ `PDFium: Data format error` + Error banner dừng sạch, không traceback |
 
@@ -138,11 +139,11 @@ Mỗi ảnh đều có **thanh tiêu đề `#0F172A`**, **khung/oval/mũi tên �
 | `Deskew` | Toggle | `False` | Ước lượng & xoay thẳng nghiêng `±15°` |
 | `Illumination Norm (M2)` | Toggle | `True` | Tự động phẳng bóng đổ/nền tối theo từng trang |
 | `CLAHE Mode` | Selectbox | **`auto`**, `off`, `on` | Tự tăng tương phản cục bộ khi chữ mờ/tối |
-| `Run Batch OCR` | Toggle | `False` *(khóa nếu thiếu OCR)* | Trích xuất text từng trang & nhúng TXT/MD + `combined_ocr.txt` |
+| `Run Batch OCR` | Toggle | `False` *(khóa nếu thiếu OCR)* | Trích xuất text từng trang & nhúng `ocr/*.txt`, `ocr/*.md`, `ocr/combined_ocr.txt` |
 | `OCR Model Profile` | Selectbox | **`ch_v4`**, `vi_v6` | Chọn engine `PP-OCRv4 ch` (EN/ZH) hoặc `PP-OCRv6 vi` (tiếng Việt) |
 | `Process Batch` | Primary button | Khóa khi rỗng | Chạy toàn bộ lô, dựng bảng, preview & tạo `PDF`/`ZIP` |
 | `Download Multi-Page PDF` | Download button | `batch_restored.pdf` | Ghép tất cả trang đã lọc thành 1 file PDF |
-| `Download Batch ZIP` | Download button | `batch_restored.zip` | Xuất ảnh PNG đã lọc + OCR TXT/MD + `combined_ocr.txt` |
+| `Download Batch ZIP` | Download button | `batch_restored.zip` | Xuất `images/*.png`, `ocr/*.txt`, `ocr/*.md`, `ocr/combined_ocr.txt` và `manifest.json` |
 | `Page Preview` | Selectbox | Trang 1 … N | Xem đối chiếu `Before`/`After` và `Recognized Page OCR Text` |
 
 ---
@@ -160,7 +161,7 @@ Mỗi ảnh đều có **thanh tiêu đề `#0F172A`**, **khung/oval/mũi tên �
 - **Phút 2:** Step 2–3 (tải lô hỗn hợp, chạy `ch_v4`, giải thích `Signature` & từng cột bảng `Detected Noises`, `Applied Filters`, `Deskew (°)`).
 - **Phút 3:** Step 4–5 (xem trước Before/After trang 1 EN bóng đổ và trang 3 VI tối góc; chỉ ra vì sao M2 + NLM xử lý nền tối sạch sẽ).
 - **Phút 4:** Step 6–7 (trình diễn `Signature Guard` khi đổi profile sang `vi_v6`, chạy lại đối chứng dấu thanh tiếng Việt).
-- **Phút 5:** Step 8 (demo `corrupt_doc.pdf`, nhấn mạnh cơ chế bỏ qua file lỗi khi chạy kèm file hợp lệ và mở `batch_restored.zip` cho giảng viên xem `combined_ocr.txt`).
+- **Phút 5:** Step 8 (demo `corrupt_doc.pdf`, nhấn mạnh cơ chế bỏ qua file lỗi khi chạy kèm file hợp lệ và mở `batch_restored.zip` cho giảng viên xem `ocr/combined_ocr.txt` cùng `manifest.json`).
 
 ---
 
