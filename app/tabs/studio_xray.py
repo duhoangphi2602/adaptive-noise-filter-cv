@@ -50,6 +50,54 @@ _CLAHE_MODE_LABELS: dict[str, str] = {
     "off": "Off (Keep Original Contrast)",
     "on": "Always On (Force Contrast Boost)",
 }
+_STUDIO_SNAPSHOT_KEYS: tuple[str, ...] = (
+    "studio_preset",
+    "studio_input_source",
+    "studio_sample_label",
+    "studio_sp_ratio",
+    "studio_gauss_sigma",
+    "studio_shadow_mode",
+    "studio_seed",
+    "studio_auto_restore",
+    "studio_gaussian_mode",
+    "studio_clahe_mode",
+    "studio_sp_overlay",
+    *(f"studio_step_{step}" for step in _STUDIO_STEPS),
+    "studio_gt_text",
+    "studio_hero_view_mode",
+)
+
+
+def _hydrate_studio_snapshot(
+    presets: dict[str, dict[str, Any]],
+    catalog: list[dict[str, Any]],
+) -> None:
+    snapshot = st.session_state.get("_studio_widget_snapshot")
+    if not isinstance(snapshot, dict):
+        return
+    valid_labels = {item["label"] for item in catalog}
+    for key in _STUDIO_SNAPSHOT_KEYS:
+        if key in st.session_state or key not in snapshot:
+            continue
+        val = snapshot[key]
+        if key == "studio_preset" and val not in presets:
+            continue
+        if key == "studio_input_source" and val not in ("Sample Image", "Upload Image"):
+            continue
+        if key == "studio_sample_label" and (not valid_labels or val not in valid_labels):
+            continue
+        if key == "studio_hero_view_mode" and val not in ("Side-by-Side", "Split Comparison"):
+            continue
+        st.session_state[key] = val
+
+
+def _save_studio_snapshot() -> None:
+    prev = st.session_state.get("_studio_widget_snapshot")
+    snapshot: dict[str, Any] = dict(prev) if isinstance(prev, dict) else {}
+    for key in _STUDIO_SNAPSHOT_KEYS:
+        if key in st.session_state:
+            snapshot[key] = st.session_state[key]
+    st.session_state["_studio_widget_snapshot"] = snapshot
 
 
 def _find_sample_item(catalog: list[dict[str, Any]], sample_prefix: str) -> dict[str, Any]:
@@ -169,7 +217,7 @@ def _on_quick_deskew_change() -> None:
 
 def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
     """Render Tab 1: Document Studio & X-Ray."""
-    st.header("Document Studio & X-Ray")
+    st.header("Document Studio & X-Ray", anchor=False)
     st.caption(
         "Pick a demo preset or upload a document, inspect the live Before vs Restored preview "
         "immediately on the right, then dive into the 4x loupe, filter reasoning, and OCR diff."
@@ -177,6 +225,7 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
 
     presets = get_studio_presets()
     catalog = load_sample_catalog()
+    _hydrate_studio_snapshot(presets, catalog)
     _sync_studio_preset_state(presets, catalog)
 
     controls_col, preview_col = st.columns([1.0, 1.45])
@@ -418,9 +467,11 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
                 help="Expected document text used to calculate Character/Word Error Rate below.",
             )
 
+    _save_studio_snapshot()
+
     if base_img is None:
         with preview_col:
-            st.subheader("Hero Restoration Preview")
+            st.subheader("Hero Restoration Preview", anchor=False)
             if preview_notice_kind == "error":
                 st.error(preview_notice_msg)
             elif preview_notice_kind == "warning":
@@ -430,7 +481,7 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
         return
 
     with preview_col:
-        st.subheader("Hero Restoration Preview")
+        st.subheader("Hero Restoration Preview", anchor=False)
         with st.spinner("Classifying noise and running adaptive restoration..."):
             degraded_img = apply_synthetic_degradation(
                 base_img,
@@ -521,15 +572,17 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
             split_before = hero_before
             split_before_label = before_caption
 
+        if "studio_hero_view_mode" not in st.session_state:
+            st.session_state["studio_hero_view_mode"] = "Side-by-Side"
         view_mode = st.segmented_control(
             "Hero View",
             options=["Side-by-Side", "Split Comparison"],
-            default="Side-by-Side",
             selection_mode="single",
             required=True,
             key="studio_hero_view_mode",
             label_visibility="collapsed",
         )
+        _save_studio_snapshot()
         if view_mode == "Split Comparison":
             render_split_comparison(
                 split_before,

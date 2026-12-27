@@ -28,7 +28,7 @@ def render_xray_panel(
     show_sp_overlay: bool = False,
 ) -> None:
     """Render X-Ray pipeline stages, stage reasoning, telemetry, and optional S&P overlay."""
-    st.subheader("Pipeline X-Ray & Telemetry")
+    st.subheader("Pipeline X-Ray & Telemetry", anchor=False)
 
     noises_str = (
         ", ".join(n.value for n in result.detected_noises) if result.detected_noises else "clean"

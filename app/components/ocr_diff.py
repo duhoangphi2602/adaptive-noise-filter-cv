@@ -84,7 +84,14 @@ def render_ocr_diff_panel(
     key_prefix: str = "ocr",
 ) -> None:
     """Render Before vs After OCR confidence, optional CER/WER, and token diff."""
-    st.subheader(f"OCR Comparison & Token Diff ({before_label} vs {after_label})")
+    st.subheader(f"OCR Comparison & Token Diff ({before_label} vs {after_label})", anchor=False)
+
+    profile_key = f"{key_prefix}_model_profile"
+    profile_snapshot_key = f"_{key_prefix}_ocr_profile_snapshot"
+    if profile_key not in st.session_state:
+        snap_profile = st.session_state.get(profile_snapshot_key)
+        if snap_profile in _OCR_PROFILE_OPTIONS:
+            st.session_state[profile_key] = snap_profile
 
     profiles = get_available_ocr_profiles()
     selected_profile = str(
@@ -93,13 +100,14 @@ def render_ocr_diff_panel(
             options=_OCR_PROFILE_OPTIONS,
             index=0,
             format_func=lambda opt: str(profiles.get(opt, {}).get("label", opt)),
-            key=f"{key_prefix}_model_profile",
+            key=profile_key,
             help=(
                 "Use default PP-OCRv4 (EN/ZH) or switch to PP-OCRv6 vi for "
                 "diacritic-accurate Vietnamese document OCR (auto-downloads ~21 MB once)."
             ),
         )
     )
+    st.session_state[profile_snapshot_key] = selected_profile
 
     if selected_profile == "ch_v4":
         evaluator, err_msg = get_ocr_evaluator()

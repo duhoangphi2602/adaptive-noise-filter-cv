@@ -52,30 +52,14 @@ def main() -> None:
             white-space: normal !important;
             line-height: 1.2 !important;
         }
-        .studio-onboarding-banner {
-            padding: 0.75rem 1rem;
-            border: 1px solid rgba(148, 163, 184, 0.35);
-            border-radius: 0.6rem;
-            background: rgba(148, 163, 184, 0.08);
-            margin-bottom: 0.75rem;
+        [data-testid="stMainBlockContainer"] {
+            padding-top: 4.5rem !important;
         }
-        .studio-onboarding-summary {
-            margin: 0 0 0.55rem 0;
-            font-size: 0.94rem;
-            line-height: 1.45;
+        [data-testid="stSidebarHeader"] {
+            min-height: 3.75rem;
         }
-        .studio-workflow-steps {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-            gap: 0.5rem;
-        }
-        .studio-workflow-step {
-            padding: 0.45rem 0.65rem;
-            border-radius: 0.45rem;
-            border: 1px solid rgba(148, 163, 184, 0.28);
-            background: rgba(148, 163, 184, 0.06);
-            font-size: 0.85rem;
-            line-height: 1.35;
+        [data-testid="stSidebarUserContent"] {
+            padding-top: 0.5rem !important;
         }
         </style>
         """,
@@ -83,7 +67,7 @@ def main() -> None:
     )
 
     with st.sidebar:
-        st.title("Studio Settings")
+        st.title("Studio Settings", anchor=False)
         config_files = discover_config_files()
         selected_config = st.selectbox(
             "Pipeline YAML Config",
@@ -97,7 +81,7 @@ def main() -> None:
             "Document Denoising & X-Ray Studio (`v0.3.0`)."
         )
         st.divider()
-        st.subheader("Quick Guide & Pipeline Legend")
+        st.subheader("Quick Guide & Pipeline Legend", anchor=False)
         st.markdown(
             """
             - **Perspective & Deskew (opt-in):** 4-corner homography crop and ±15° classical DIP
@@ -123,52 +107,49 @@ def main() -> None:
 
     pipeline = get_pipeline(selected_config)
 
-    st.title("Document Denoising & X-Ray Studio")
-    st.markdown(
-        """
-        <div class="studio-onboarding-banner">
-          <p class="studio-onboarding-summary">
-            <strong>What this studio does:</strong> Automatically classifies impulse, Gaussian, and
-            shadow degradations on scans or photos, restores readable text without washing out clean
-            pages, and lets you inspect every filter stage, 4x pixel crop, and OCR diff live.
-            <span style="opacity:0.8;">Supported inputs: PNG, JPG, JPEG, BMP, WEBP, TIFF, PDF.</span>
-          </p>
-          <div class="studio-workflow-steps">
-            <div class="studio-workflow-step">
-              <strong>1. Pick or Upload Document</strong><br/>
-              Choose a preset scenario, built-in sample, or upload your own scan/burst.
-            </div>
-            <div class="studio-workflow-step">
-              <strong>2. Tune Noise &amp; Adaptive Pipeline</strong><br/>
-              Simulate noise/shadows or toggle <code>Auto</code> / <code>Force On</code> /
-              <code>Off</code> stages.
-            </div>
-            <div class="studio-workflow-step">
-              <strong>3. Inspect Hero, 4x Loupe, X-Ray &amp; OCR</strong><br/>
-              Verify stroke sharpness, filter reasoning, and CER/WER improvements.
-            </div>
-          </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    st.title("Document Denoising & X-Ray Studio", anchor=False)
+    st.caption(
+        "Automatically classifies impulse, Gaussian, and shadow degradations on scans or photos, "
+        "restores readable text without washing out clean pages, and lets you inspect every "
+        "filter stage, 4x pixel crop, and OCR diff live · Supported inputs: PNG, JPG, JPEG, "
+        "BMP, WEBP, TIFF, PDF."
     )
-    tab1, tab2, tab3, tab4 = st.tabs(
-        [
-            "Document Studio & X-Ray",
-            "Burst Document Lab",
-            "Benchmark & Ablation Viewer",
-            "Batch & Multi-Page PDF",
-        ]
-    )
+    with st.expander("Quick Start Guide (3 Steps)", expanded=False):
+        st.markdown(
+            """
+            1. **Pick or Upload Document** — Choose a preset scenario, built-in sample, or upload your own scan/burst.
+            2. **Tune Noise & Adaptive Pipeline** — Simulate noise/shadows or toggle `Auto` / `Force On` / `Off` stages.
+            3. **Inspect Hero, 4x Loupe, X-Ray & OCR** — Verify stroke sharpness, filter reasoning, and CER/WER improvements.
+            """
+        )
 
-    with tab1:
+    def _page_studio() -> None:
         studio_xray.render(pipeline)
-    with tab2:
+
+    def _page_burst() -> None:
         burst_lab.render(pipeline)
-    with tab3:
+
+    def _page_benchmark() -> None:
         benchmark_viewer.render(config_path=selected_config)
-    with tab4:
+
+    def _page_batch() -> None:
         batch_studio.render(pipeline)
+
+    pg = st.navigation(
+        [
+            st.Page(
+                _page_studio,
+                title="Document Studio & X-Ray",
+                url_path="studio",
+                default=True,
+            ),
+            st.Page(_page_burst, title="Burst Document Lab", url_path="burst"),
+            st.Page(_page_benchmark, title="Benchmark & Ablation Viewer", url_path="benchmark"),
+            st.Page(_page_batch, title="Batch & Multi-Page PDF", url_path="batch"),
+        ],
+        position="top",
+    )
+    pg.run()
 
 
 if __name__ == "__main__":
