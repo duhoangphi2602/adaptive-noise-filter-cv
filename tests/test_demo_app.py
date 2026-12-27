@@ -260,7 +260,8 @@ def test_tab1_studio_xray_degradation_overrides_modes_loupe_and_ocr(
     at.run()
     assert len(at.exception) == 0
     bot_x, bot_y = at.slider(key="studio_loupe_x").value, at.slider(key="studio_loupe_y").value
-    assert 50 <= bot_y <= 100
+    assert 0 <= bot_y <= 100
+    assert bot_y > top_y
     assert (top_x, top_y) != (bot_x, bot_y)
 
     at.button(key="studio_loupe_btn_paper").click()
@@ -295,9 +296,22 @@ def test_tab1_studio_xray_degradation_overrides_modes_loupe_and_ocr(
                 for cap in img.captions
             )
 
+    at.selectbox(key="studio_loupe_patch").select(128).run()
+    assert len(at.exception) == 0
+    assert at.selectbox(key="studio_loupe_zoom").value == 2
+    assert any(
+        "(2x, 128px patch) · 128px view" in cap
+        for img in at.tabs[0].image
+        for cap in img.captions
+    )
     at.selectbox(key="studio_loupe_zoom").select(4).run()
     assert len(at.exception) == 0
     assert at.selectbox(key="studio_loupe_zoom").value == 4
+    assert any(
+        "(4x, 128px patch) · 64px view" in cap
+        for img in at.tabs[0].image
+        for cap in img.captions
+    )
     at.selectbox(key="studio_loupe_patch").select(64).run()
     assert len(at.exception) == 0
 

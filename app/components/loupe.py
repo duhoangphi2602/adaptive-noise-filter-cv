@@ -36,7 +36,15 @@ def render_loupe_panel(
     patch_key = f"{key_prefix}_loupe_patch"
     zoom_key = f"{key_prefix}_loupe_zoom"
     prev_patch_key = f"{key_prefix}_loupe_prev_patch"
+    focus_mode_key = f"{key_prefix}_loupe_focus_mode"
     token_state_key = f"{key_prefix}_loupe_last_source_token"
+
+    focus_funcs = {
+        "auto": find_text_focus_roi,
+        "top": find_top_text_roi,
+        "bottom": find_bottom_text_roi,
+        "paper": find_paper_background_roi,
+    }
 
     patch_options = get_loupe_patch_options(after_img.shape)
     default_patch = 64 if 64 in patch_options else patch_options[0]
@@ -48,10 +56,12 @@ def render_loupe_panel(
         st.session_state[patch_key] = clamped
 
     patch_px_init = int(st.session_state[patch_key])
+    prev_patch = st.session_state.get(prev_patch_key)
+    patch_changed = prev_patch is not None and int(prev_patch) != patch_px_init
 
     if (
         zoom_key not in st.session_state
-        or st.session_state.get(prev_patch_key) != patch_px_init
+        or prev_patch != patch_px_init
         or st.session_state[zoom_key] not in (2, 4)
     ):
         st.session_state[zoom_key] = default_loupe_zoom(patch_px_init)
@@ -65,8 +75,17 @@ def render_loupe_panel(
         auto_x, auto_y = find_text_focus_roi(after_img, patch_px=patch_px_init)
         st.session_state[x_key] = max(0, min(100, int(auto_x)))
         st.session_state[y_key] = max(0, min(100, int(auto_y)))
+        st.session_state[focus_mode_key] = "auto"
         if source_token is not None:
             st.session_state[token_state_key] = source_token
+    elif patch_changed and st.session_state.get(focus_mode_key) in focus_funcs:
+        fn = focus_funcs[str(st.session_state[focus_mode_key])]
+        re_x, re_y = fn(after_img, patch_px=patch_px_init)
+        st.session_state[x_key] = max(0, min(100, int(re_x)))
+        st.session_state[y_key] = max(0, min(100, int(re_y)))
+
+    def _clear_focus_mode() -> None:
+        st.session_state[focus_mode_key] = None
 
     b1, b2, b3, b4 = st.columns(4)
     if b1.button(
@@ -78,6 +97,7 @@ def render_loupe_panel(
         auto_x, auto_y = find_text_focus_roi(after_img, patch_px=patch_px_init)
         st.session_state[x_key] = max(0, min(100, int(auto_x)))
         st.session_state[y_key] = max(0, min(100, int(auto_y)))
+        st.session_state[focus_mode_key] = "auto"
     if b2.button(
         "Top Text",
         key=f"{key_prefix}_loupe_btn_top",
@@ -87,6 +107,7 @@ def render_loupe_panel(
         top_x, top_y = find_top_text_roi(after_img, patch_px=patch_px_init)
         st.session_state[x_key] = max(0, min(100, int(top_x)))
         st.session_state[y_key] = max(0, min(100, int(top_y)))
+        st.session_state[focus_mode_key] = "top"
     if b3.button(
         "Bottom Text",
         key=f"{key_prefix}_loupe_btn_bottom",
@@ -96,6 +117,7 @@ def render_loupe_panel(
         bot_x, bot_y = find_bottom_text_roi(after_img, patch_px=patch_px_init)
         st.session_state[x_key] = max(0, min(100, int(bot_x)))
         st.session_state[y_key] = max(0, min(100, int(bot_y)))
+        st.session_state[focus_mode_key] = "bottom"
     if b4.button(
         "Paper Background",
         key=f"{key_prefix}_loupe_btn_paper",
@@ -105,6 +127,7 @@ def render_loupe_panel(
         paper_x, paper_y = find_paper_background_roi(after_img, patch_px=patch_px_init)
         st.session_state[x_key] = max(0, min(100, int(paper_x)))
         st.session_state[y_key] = max(0, min(100, int(paper_y)))
+        st.session_state[focus_mode_key] = "paper"
 
     ctrl1, ctrl2, ctrl3, ctrl4 = st.columns(4)
     x_pct = ctrl1.slider(
@@ -113,6 +136,7 @@ def render_loupe_panel(
         max_value=100,
         step=1,
         key=x_key,
+        on_change=_clear_focus_mode,
         help="Horizontal center of the magnifier patch as a percentage of image width.",
     )
     y_pct = ctrl2.slider(
@@ -121,6 +145,7 @@ def render_loupe_panel(
         max_value=100,
         step=1,
         key=y_key,
+        on_change=_clear_focus_mode,
         help="Vertical center of the magnifier patch as a percentage of image height.",
     )
     patch_px = ctrl3.selectbox(
@@ -134,15 +159,16 @@ def render_loupe_panel(
         options=[2, 4],
         format_func=lambda z: f"{z}x",
         key=zoom_key,
-        help="Nearest-neighbor magnification factor (defaults to 4x for <128px, 2x for >=128px).",
+        help="Magnification factor: 2x shows full patch; 4x zooms into the inner half around the ROI center.",
     )
 
+    effective_crop_px = max(16, round(int(patch_px) * 2 / int(zoom_scale)))
     zoom_before, zoom_after, roi_box = crop_loupe_pair(
         before_img,
         after_img,
         x_pct=float(x_pct),
         y_pct=float(y_pct),
-        patch_px=int(patch_px),
+        patch_px=effective_crop_px,
         scale=int(zoom_scale),
     )
     locator = draw_roi_box(before_img, roi_box)
@@ -161,11 +187,11 @@ def render_loupe_panel(
     )
     col_b.image(
         zoom_before,
-        caption=f"Before ({zoom_scale}x, {patch_px}px patch)",
+        caption=f"Before ({zoom_scale}x, {patch_px}px patch) · {effective_crop_px}px view",
         width="stretch",
     )
     col_a.image(
         zoom_after,
-        caption=f"After ({zoom_scale}x, {patch_px}px patch)",
+        caption=f"After ({zoom_scale}x, {patch_px}px patch) · {effective_crop_px}px view",
         width="stretch",
     )
