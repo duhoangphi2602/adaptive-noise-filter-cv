@@ -25,51 +25,55 @@ Tab 1 là phòng thí nghiệm tương tác cho **1 ảnh tài liệu (hoặc �
 
 ---
 
-## 2. Hướng dẫn cầm tay chỉ việc từng bước (Step 1 → Step 7 — Có ảnh minh họa)
+## 2. Hướng dẫn cầm tay chỉ việc từng bước (8 ảnh infographic chú thích tiếng Việt chi tiết)
 
-Mỗi bước dưới đây đều kèm **ảnh chụp thực tế từ ứng dụng** có đánh số đỏ **`①`**, **`②`**, **`③`…** khớp trực tiếp với từng thao tác bấm.
+Mỗi ảnh bên dưới đều tích hợp sẵn **thanh tiêu đề**, **khung/oval/mũi tên đỏ đánh số**, và **bảng chú thích 2 cột tiếng Việt ngay dưới ảnh** giải thích rõ **(a) Tên thành phần**, **(b) Chức năng là gì**, và **(c) Khi thay đổi / bấm thì kết quả ra sao**.
 
-### Step 1 — Mở Tab 1, chọn Preset & Nguồn ảnh
-- **Mục tiêu:** Định vị thanh điều hướng 4 trang, mở hướng dẫn nhanh (nếu cần), chọn kịch bản mẫu 1-click và nguồn ảnh.
-- **Thao tác theo số trên ảnh:**
-  - **`①`** Đảm bảo đang đứng ở mục **`Document Studio & X-Ray`** trên thanh **Top Navigation Header**.
-  - **`②`** Bấm **`> Quick Start Guide (3 Steps)`** nếu muốn mở rộng 3 bước tóm tắt (mặc định thu gọn để vùng ảnh `Before vs After` nằm sát đầu màn hình).
-  - **`③`** Bấm dropdown **`Instructor Demo Preset`** → mặc định **`Demo: Mixed Noise + Shadow`**. *(Khi chỉnh tay bất kỳ slider/công tắc nào bên dưới, ô này tự chuyển sang **`Custom`**.)*
-  - **`④`** Bấm **`Reset to Preset`** bất kỳ lúc nào để đưa toàn bộ thanh trượt về đúng giá trị ban đầu của preset.
-  - **`⑤`** Chọn **`Input Source`**: **`Sample Image`** (bộ ảnh EN/VI có sẵn, tự điền `Ground-Truth Text`) hoặc **`Upload Image`** (tải ảnh `PNG/JPG/BMP/WEBP/TIFF` của bạn).
+### Step 1 — Mở Tab 1, chọn Preset & Nguồn ảnh (`①` → `⑦`)
+- **`①` Top Nav `Document Studio & X-Ray`:** Chuyển nhanh giữa 4 tab mà không mất ảnh/trạng thái.
+- **`②` `Pipeline YAML Config` (Sidebar):** Đổi file cấu hình tham số lõi (`configs/default.yaml`).
+- **`③` `Quick Start Guide (3 Steps)`:** Hướng dẫn ngắn, mặc định thu gọn để vùng ảnh nằm sát đầu màn hình.
+- **`④` `Instructor Demo Preset`:** 4 kịch bản mẫu 1-click; chỉnh tay slider bất kỳ sẽ tự chuyển sang `Custom`.
+- **`⑤` `Reset to Preset`:** Khôi phục ngay toàn bộ tham số về đúng giá trị ban đầu của preset.
+- **`⑥` `Input Source`:** Chọn `Sample Image` (ảnh EN/VI có sẵn) hoặc `Upload Image` (tải file riêng).
+- **`⑦` Hero Status Banner:** Tóm tắt tức thời loại nhiễu, `σ`, số bộ lọc, thứ tự chạy và độ trễ (`ms`).
 
-![Step 1: Mở Tab 1, chọn Preset và Nguồn ảnh](images/tab1/step01-overview-presets.png)
-
-- **Kết quả quan sát được:** Khung **`Hero Restoration Preview`** bên phải hiện ngay ảnh `Before (Input)` và `After (Restored)`, kèm dòng tóm tắt `Detected: salt_pepper, gaussian, mixed (σ=9.64) | Filters Applied (4): adaptive_median -> bilateral -> illumination_normalize -> sharpen_unsharp_mask | Latency: 467.8 ms`.
+![Step 1: Tổng quan Tab 1, chọn Preset và Nguồn ảnh](images/tab1/step01-overview-presets.png)
 
 ---
 
-### Step 2 — Chứng minh tự bảo vệ ảnh sạch (`Clean Document — Auto-Skip`)
-- **Mục tiêu:** Chứng minh hệ thống **không lọc mù** — gặp ảnh hóa đơn sạch sẽ tự động bỏ qua mọi bộ lọc để giữ nguyên nét chữ.
-- **Thao tác:** Đổi dropdown **`Instructor Demo Preset`** sang **`Clean Document (Auto-Skip)`**, sau đó cuộn xuống khu vực **`Pipeline X-Ray & Telemetry`**.
-- **Đọc kết quả theo số trên ảnh:**
-  - **`①`** **`Detected Noises` = `clean`** (không phát hiện nhiễu xung S&P hay Gaussian).
-  - **`②`** **`Estimated Sigma` = `0.00`**.
-  - **`③`** **`Filters Run` = `0`** (`Applied Filter Order: none`, `Latency = 178.7 ms` trên lần chạy chụp ảnh).
+### Step 2 — Chứng minh tự bảo vệ ảnh sạch (`Clean Document — Auto-Skip`, `①` → `⑤`)
+- **`①` `Detected Noises = clean`** | **`②` `Estimated Sigma = 0.00`** | **`③` `Filters Run = 0` (`Latency = 178.7 ms`):** Khẳng định pipeline không lọc mù, không làm mờ chữ hay tốn CPU vô ích.
+- **`④` `Stage-by-Stage Reasoning`:** Cả 5 thẻ đều hiện **`Skipped`** kèm lý do rõ ràng.
+- **`⑤` `1. Input` vs `Final Output`:** Giống hệt nguyên bản 100%.
 
 ![Step 2: Chứng minh tự bảo vệ ảnh sạch (Auto-Skip)](images/tab1/step02-clean-autoskip.png)
 
-- **Câu nói gợi ý khi demo:** *"Đầu tiên em thử với hóa đơn sạch. Hệ thống nhận diện `clean`, `σ = 0.00` và tự động chạy `0` bộ lọc — tất cả 5 thẻ đều hiện `Skipped` để bảo vệ nguyên vẹn nét chữ."*
+---
+
+### Step 3A — Giải thích toàn bộ bảng điều khiển bên trái (Nhiễu & Pipeline, `①` → `⑨`)
+- **`①` `Sample Document / Image`:** Chọn từng ảnh mẫu EN/VI (tự nạp `Ground-Truth Text`).
+- **`②` `Salt & Pepper Impulse Ratio` (`0.00–0.30`):** Bơm đốm nhiễu xung trắng/đen; ảnh thật đã nhiễu sẵn thì để `0.00`.
+- **`③` `Sensor Noise Strength σ` (`0–50`):** Bơm nhiễu hạt mịn Gaussian (thang `0–255`).
+- **`④` `Uneven Lighting / Shadow` & `Noise Seed`:** Chọn `off`/`diagonal`/`radial` (`off` sẽ bỏ qua `M2`); giữ `Seed=42` để so sánh công bằng.
+- **`⑤` `Auto-Restore v0.2.0`:** Công tắc tổng; tắt sẽ chạy `0` bộ lọc để đo baseline thô ngay trên ảnh nhiễu.
+- **`⑥` `Gaussian Strategy` & `Contrast Boost (CLAHE)`:** Tự định tuyến hoặc ép cứng `wiener`/`bilateral`/`nlm` và `CLAHE` (`auto`/`off`/`on`).
+- **`⑦` `Overlay Salt & Pepper Mask on Input`:** Phủ màu lên đúng **`21,735 px`** nhiễu xung bị `M1` gắn cờ.
+- **`⑧` `Perspective Crop` & `Deskew (±15°)`:** 2 công tắc hiệu chỉnh hình học cổ điển opt-in (mặc định tắt, có fallback an toàn trên ảnh phẳng).
+- **`⑨` `Advanced 7-Step Overrides` & `Ground-Truth Text`:** Ép `Auto`/`Force On`/`Off` từng bước (ablation) và nhập văn bản chuẩn tính `CER`/`WER`.
+
+![Step 3A: Giải thích toàn bộ bảng điều khiển bên trái (nhiễu & pipeline)](images/tab1/step03a-controls-degradation-pipeline.png)
 
 ---
 
-### Step 3 — Bật `Split Comparison`, `S&P Mask Overlay` & Tải ảnh phục hồi
-- **Mục tiêu:** Cho giảng viên so sánh trực tiếp trước/sau bằng thanh kéo trượt trên cùng 1 khung ảnh và nhìn rõ vùng pixel nhiễu xung bị `M1` gắn cờ.
-- **Thao tác theo số trên ảnh:**
-  - *(Trước đó chọn lại `Instructor Demo Preset` → **`Demo: Mixed Noise + Shadow`**.)*
-  - **`①`** Bấm nút **`Split Comparison`** để chuyển từ `Side-by-Side` sang khung kéo trượt.
-  - **`②`** Gạt bật công tắc **`Overlay Salt & Pepper Mask on Input`**.
-  - **`③`** Nắm kéo trực tiếp **tay cầm tròn xanh `↔`** trên ảnh (hoặc dùng phím `←`/`→`, `Home`/`End`) để trượt qua lại giữa `Before (Input — S&P mask: 21735 px)` và `After (Restored)`.
-  - **`④`** Bấm **`Download PNG`** / **`Download JPG`** / **`Download PDF`** để tải ngay ảnh đã phục hồi về máy.
+### Step 3B — Chế độ kéo trượt `Split Comparison`, lớp phủ `S&P Mask` & Xuất ảnh (`①` → `⑤`)
+- **`①` `Split Comparison`:** Chuyển từ `Side-by-Side` sang 1 khung kéo trượt chồng lớp.
+- **`②` `Overlay Salt & Pepper Mask on Input`:** Bật để hiện nhãn **`Before (Input — S&P mask: 21735 px)`**.
+- **`③` Khung so sánh `Before vs After`:** Nửa trái chứa đốm nhiễu & bóng đèn bàn; nửa phải đã sáng đều và sạch hạt.
+- **`④` Tay cầm tròn xanh `↔`:** Kéo trực tiếp bằng chuột (hoặc phím `←`/`→`, `Home`/`End`) để rà soát từng dòng chữ.
+- **`⑤` `Download PNG` / `JPG` / `PDF`:** Xuất ngay ảnh đã phục hồi về máy.
 
-![Step 3: Chế độ Split Comparison, lớp phủ S&P Mask và xuất ảnh](images/tab1/step03-split-and-spmask.png)
-
-- **Kết quả quan sát được:** Ảnh `Before` hiển thị chính xác **`S&P mask: 21735 px`** các đốm nhiễu xung mà không xóa mất nét chữ; khi kéo `↔`, nền giấy bên phải sạch và sáng đều hơn rõ rệt.
+![Step 3B: Chế độ Split Comparison, lớp phủ S&P Mask và xuất ảnh](images/tab1/step03b-split-spmask-export.png)
 
 ---
 
