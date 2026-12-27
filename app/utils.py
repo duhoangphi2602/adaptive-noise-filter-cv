@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import html
 import json
+import math
+from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +20,14 @@ from noise_filter_cv.metrics.benchmark import (
 
 _IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}
 _VALID_BENCHMARK_GROUPS = {"all", "salt_pepper", "gaussian", "mixed", "shadow", "burst"}
+_VALID_STUDIO_STEPS = {
+    "adaptive_median",
+    "gaussian",
+    "illumination",
+    "clahe",
+    "sharpening",
+}
+_VALID_STEP_MODES = {"Auto", "Force On", "Off"}
 
 
 def to_display_rgb(image: np.ndarray) -> np.ndarray:
@@ -151,14 +161,17 @@ def draw_roi_box(
 
 
 def render_ocr_diff_html(diff_tokens: list[dict[str, str]]) -> str:
-    """Render HTML-escaped token-level OCR diff with semantic color badges."""
+    """Render HTML-escaped token-level OCR diff with WCAG non-color-only cues."""
     container_style = (
         "font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; "
         "line-height: 1.75; padding: 10px 12px; border: 1px solid #cbd5e1; "
         "border-radius: 6px; background: #f8fafc; color: #0f172a; white-space: pre-wrap;"
     )
     if not diff_tokens:
-        return f'<div class="ocr-diff-container" style="{container_style}"><em>No OCR tokens detected.</em></div>'
+        return (
+            f'<div class="ocr-diff-container" style="{container_style}">'
+            "<em>No OCR tokens detected.</em></div>"
+        )
 
     parts: list[str] = []
     for token in diff_tokens:
@@ -167,30 +180,35 @@ def render_ocr_diff_html(diff_tokens: list[dict[str, str]]) -> str:
         after = html.escape(str(token.get("after", "")))
         if op == "equal":
             text = after if after else before
-            parts.append(f'<span class="ocr-diff-equal" style="padding:1px 2px;">{text}</span>')
+            parts.append(
+                f'<span class="ocr-diff-equal" data-op="equal" style="padding:1px 2px;">'
+                f"{text}</span>"
+            )
         elif op == "delete":
             parts.append(
-                '<span class="ocr-diff-delete" '
+                '<span class="ocr-diff-delete" data-op="delete" title="Removed token" '
                 'style="background:#ffe4e6;color:#b91c1c;text-decoration:line-through;'
                 'padding:1px 4px;border-radius:3px;">'
+                '<span aria-label="removed">\u2212</span> '
                 f"{before}</span>"
             )
         elif op == "insert":
             parts.append(
-                '<span class="ocr-diff-insert" '
+                '<span class="ocr-diff-insert" data-op="insert" title="Added token" '
                 'style="background:#dcfce7;color:#15803d;font-weight:600;'
                 'padding:1px 4px;border-radius:3px;">'
+                '<span aria-label="added">+</span> '
                 f"{after}</span>"
             )
         elif op == "replace":
             parts.append(
-                '<span class="ocr-diff-replace" '
+                '<span class="ocr-diff-replace" data-op="replace" title="Replaced token" '
                 'style="background:#fef3c7;color:#b45309;padding:1px 4px;border-radius:3px;">'
                 f'<del style="color:#b91c1c;opacity:0.85;">{before}</del> &rarr; '
                 f"<strong>{after}</strong></span>"
             )
         else:
-            fallback = html.escape(after or before)
+            fallback = after if after else before
             parts.append(f"<span>{fallback}</span>")
 
     return f'<div class="ocr-diff-container" style="{container_style}">{" ".join(parts)}</div>'
@@ -351,3 +369,442 @@ def discover_config_files(configs_dir: Path | str = Path("configs")) -> list[str
         found.remove(default_cfg)
         found.insert(0, default_cfg)
     return found or ["configs/default.yaml"]
+
+
+def find_text_focus_roi(image: np.ndarray, patch_px: int = 64) -> tuple[int, int]:
+    """Locate high-stroke-energy text ROI percentages ``(x_pct, y_pct)`` for 4x loupe focus."""
+    if int(patch_px) < 1:
+        raise ValueError(f"patch_px must be >= 1, got {patch_px}")
+
+    rgb = to_display_rgb(image)
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    h, w = gray.shape[:2]
+    pw = min(int(patch_px), w)
+    ph = min(int(patch_px), h)
+
+    if min(h, w) >= 3:
+        gray = cv2.medianBlur(gray, 3)
+
+    gx = cv2.Sobel(gray, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=3)
+    energy = np.abs(gx) + np.abs(gy)
+    box_energy = cv2.boxFilter(energy, ddepth=-1, ksize=(pw, ph), normalize=True)
+
+    if w > pw and h > ph:
+        y_off = ph // 2
+        x_off = pw // 2
+        search_map = box_energy[y_off : h - y_off, x_off : w - x_off]
+    else:
+        y_off = 0
+        x_off = 0
+        search_map = box_energy
+
+    if search_map.size == 0 or float(np.max(search_map)) <= 1e-3:
+        return (50, 50)
+
+    rel_y, rel_x = np.unravel_index(int(np.argmax(search_map)), search_map.shape)
+    best_y = int(rel_y) + y_off
+    best_x = int(rel_x) + x_off
+
+    x_pct = round((best_x / (w - 1)) * 100.0) if w > 1 else 50
+    y_pct = round((best_y / (h - 1)) * 100.0) if h > 1 else 50
+    return (max(0, min(100, x_pct)), max(0, min(100, y_pct)))
+
+
+def estimate_uneven_illumination(
+    image: np.ndarray,
+    grid_size: int = 4,
+    spread_threshold: float = 0.16,
+    *,
+    is_document: bool = True,
+) -> bool:
+    """Detect uneven shadows or dark document backgrounds using median-guarded grid p90."""
+    if not is_document:
+        return False
+
+    rgb = to_display_rgb(image)
+    gray_u8 = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    h, w = gray_u8.shape[:2]
+    if min(h, w) >= 3:
+        gray_u8 = cv2.medianBlur(gray_u8, 3)
+
+    gray_01 = gray_u8.astype(np.float32) / 255.0
+    g = max(1, min(int(grid_size), min(h, w)))
+
+    block_p90s: list[float] = []
+    for row_band in np.array_split(gray_01, g, axis=0):
+        for block in np.array_split(row_band, g, axis=1):
+            if block.size > 0:
+                block_p90s.append(float(np.percentile(block, 90)))
+
+    if not block_p90s:
+        return False
+
+    spread = max(block_p90s) - min(block_p90s)
+    median_p90 = float(np.median(block_p90s))
+    return bool(spread >= float(spread_threshold) or median_p90 < 0.72)
+
+
+def get_studio_presets() -> dict[str, dict[str, Any]]:
+    """Return built-in 1-click presets for Tab 1 (Document Studio & X-Ray)."""
+    return {
+        "Demo: Mixed Noise + Shadow": {
+            "sample_prefix": "doc_en_invoice_01.png",
+            "sp_ratio": 0.05,
+            "gauss_sigma": 15.0,
+            "shadow_mode": "diagonal",
+            "seed": 42,
+            "auto_restore": True,
+            "gaussian_mode": "auto",
+            "clahe_mode": "auto",
+            "steps": "Auto",
+        },
+        "Demo: Heavy S&P + Gaussian": {
+            "sample_prefix": "doc_en_report_02.png",
+            "sp_ratio": 0.12,
+            "gauss_sigma": 20.0,
+            "shadow_mode": "off",
+            "seed": 42,
+            "auto_restore": True,
+            "gaussian_mode": "auto",
+            "clahe_mode": "auto",
+            "steps": "Auto",
+        },
+        "Demo: Low-Light Receipt": {
+            "sample_prefix": "doc_en_receipt_06.png",
+            "sp_ratio": 0.02,
+            "gauss_sigma": 10.0,
+            "shadow_mode": "radial",
+            "seed": 42,
+            "auto_restore": True,
+            "gaussian_mode": "auto",
+            "clahe_mode": "auto",
+            "steps": "Auto",
+        },
+        "Clean Document (Auto-Skip)": {
+            "sample_prefix": "doc_en_invoice_01.png",
+            "sp_ratio": 0.0,
+            "gauss_sigma": 0.0,
+            "shadow_mode": "off",
+            "seed": 42,
+            "auto_restore": True,
+            "gaussian_mode": "auto",
+            "clahe_mode": "auto",
+            "steps": "Auto",
+        },
+        "Custom": {"custom": True},
+    }
+
+
+def get_burst_presets() -> dict[str, dict[str, Any]]:
+    """Return built-in 1-click presets for Tab 2 (Burst Document Lab)."""
+    return {
+        "Hand-Held Dark Receipt (5 Frames)": {
+            "num_frames": 5,
+            "sigma": 20.0,
+            "max_shift_px": 3.0,
+            "brightness_scale": 0.65,
+            "seed": 42,
+            "illumination": True,
+            "clahe_mode": "auto",
+        },
+        "Heavy Shake + Low Light (7 Frames)": {
+            "num_frames": 7,
+            "sigma": 28.0,
+            "max_shift_px": 5.5,
+            "brightness_scale": 0.50,
+            "seed": 42,
+            "illumination": True,
+            "clahe_mode": "auto",
+        },
+        "Fallback Demo (<3 Frames)": {
+            "num_frames": 2,
+            "sigma": 20.0,
+            "max_shift_px": 3.0,
+            "brightness_scale": 0.65,
+            "seed": 42,
+            "illumination": True,
+            "clahe_mode": "auto",
+        },
+        "Custom": {"custom": True},
+    }
+
+
+def resolve_studio_step_overrides(
+    step_modes: dict[str, str],
+    uneven_illum: bool,
+) -> dict[str, bool]:
+    """Resolve UI step modes (``Auto`` | ``Force On`` | ``Off``) into ``step_overrides``."""
+    unknown_steps = set(step_modes.keys()) - _VALID_STUDIO_STEPS
+    if unknown_steps:
+        raise ValueError(
+            f"Unknown studio step(s): {sorted(unknown_steps)}; "
+            f"expected subset of {sorted(_VALID_STUDIO_STEPS)}"
+        )
+
+    overrides: dict[str, bool] = {}
+    for step, mode in step_modes.items():
+        if mode not in _VALID_STEP_MODES:
+            raise ValueError(
+                f"Unsupported mode {mode!r} for step {step!r}; "
+                f"expected one of {sorted(_VALID_STEP_MODES)}"
+            )
+        if step == "illumination":
+            if mode == "Auto":
+                overrides[step] = bool(uneven_illum)
+            elif mode == "Force On":
+                overrides[step] = True
+            else:
+                overrides[step] = False
+        else:
+            if mode == "Force On":
+                overrides[step] = True
+            elif mode == "Off":
+                overrides[step] = False
+    return overrides
+
+
+def explain_pipeline_stages(result: Any) -> list[dict[str, str]]:
+    """Generate ordered plain-language stage status explanations from a PipelineResult."""
+    raw_noises = getattr(result, "detected_noises", None) or []
+    noise_vals = {str(getattr(n, "value", n)) for n in raw_noises}
+    applied = [str(f) for f in (getattr(result, "applied_filters", None) or [])]
+    sigma = float(getattr(result, "sigma_estimate", 0.0) or 0.0)
+    telemetry = getattr(result, "telemetry", None)
+    telemetry_dict = telemetry if isinstance(telemetry, dict) else {}
+    overrides = telemetry_dict.get("step_overrides")
+    overrides_dict = overrides if isinstance(overrides, dict) else {}
+    sp_mask = getattr(result, "sp_mask", None)
+
+    stages: list[dict[str, str]] = []
+
+    burst_method = telemetry_dict.get("burst_method")
+    has_burst = (
+        bool(burst_method)
+        or "burst_fallback_single_frame" in applied
+        or "burst" in noise_vals
+        or any(f.startswith("burst_") for f in applied)
+    )
+    if has_burst:
+        if burst_method:
+            stages.append(
+                {
+                    "stage": "Burst Alignment",
+                    "status": "Ran",
+                    "detail": f"Aligned and merged burst frames via `{burst_method}`.",
+                }
+            )
+        else:
+            stages.append(
+                {
+                    "stage": "Burst Alignment",
+                    "status": "Skipped",
+                    "detail": "Fell back to single-frame processing (< 3 frames or burst disabled).",
+                }
+            )
+
+    if "adaptive_median" in applied:
+        if sp_mask is not None:
+            flagged = int(np.sum(np.asarray(sp_mask, dtype=bool)))
+            amf_detail = (
+                f"Removed isolated impulse pixels ({flagged} px flagged) while preserving strokes."
+            )
+        elif overrides_dict.get("adaptive_median") is True:
+            amf_detail = "Forced on to suppress isolated impulse pixels while preserving edges."
+        else:
+            amf_detail = "Removed detected Salt & Pepper impulses while preserving sharp edges."
+        stages.append({"stage": "Adaptive Median (M1)", "status": "Ran", "detail": amf_detail})
+    else:
+        amf_skip = (
+            "Disabled via step override."
+            if overrides_dict.get("adaptive_median") is False
+            else "No significant Salt & Pepper impulse noise detected."
+        )
+        stages.append({"stage": "Adaptive Median (M1)", "status": "Skipped", "detail": amf_skip})
+
+    g_filter = next((f for f in applied if f in {"wiener", "bilateral", "nlm"}), None)
+    if g_filter is not None:
+        reason_map = {
+            "wiener": "local variance Wiener smoothing for light noise",
+            "bilateral": "edge-preserving bilateral smoothing for moderate noise",
+            "nlm": "Non-Local Means patch averaging for stronger Gaussian grain",
+        }
+        stages.append(
+            {
+                "stage": "Gaussian Denoiser",
+                "status": "Ran",
+                "detail": (
+                    f"Selected `{g_filter}` ({reason_map[g_filter]}; sigma={sigma:.2f})."
+                ),
+            }
+        )
+    else:
+        g_skip = (
+            "Disabled via step override."
+            if overrides_dict.get("gaussian") is False
+            else f"Estimated Gaussian noise below threshold (sigma={sigma:.2f})."
+        )
+        stages.append({"stage": "Gaussian Denoiser", "status": "Skipped", "detail": g_skip})
+
+    illum_ran = (
+        "illumination_normalize" in applied
+        or telemetry_dict.get("illumination_applied") is True
+    )
+    if illum_ran:
+        stages.append(
+            {
+                "stage": "Illumination Norm (M2)",
+                "status": "Ran",
+                "detail": "Normalized uneven background lighting and shadow gradients after denoising.",
+            }
+        )
+    else:
+        illum_skip = (
+            "Skipped (uniform background, non-document input, or disabled)."
+            if overrides_dict.get("illumination") is False
+            else "Illumination normalization was not enabled."
+        )
+        stages.append(
+            {"stage": "Illumination Norm (M2)", "status": "Skipped", "detail": illum_skip}
+        )
+
+    clahe_ran = "clahe" in applied or telemetry_dict.get("clahe_triggered") is True
+    clahe_mode = str(telemetry_dict.get("clahe_mode", "auto"))
+    clahe_reason = telemetry_dict.get("clahe_reason")
+    if clahe_ran:
+        reason_txt = f" ({clahe_reason})" if clahe_reason else ""
+        stages.append(
+            {
+                "stage": "CLAHE Contrast (M3)",
+                "status": "Ran",
+                "detail": f"Boosted local text contrast in `{clahe_mode}` mode{reason_txt}.",
+            }
+        )
+    else:
+        if overrides_dict.get("clahe") is False or clahe_mode == "off":
+            clahe_skip = f"Skipped (CLAHE mode is `{clahe_mode}` or disabled)."
+        else:
+            clahe_skip = (
+                f"Skipped automatically (luminance & contrast already healthy; mode=`{clahe_mode}`)."
+            )
+        stages.append({"stage": "CLAHE Contrast (M3)", "status": "Skipped", "detail": clahe_skip})
+
+    s_filter = next((f for f in applied if f.startswith("sharpen_")), None)
+    if s_filter is not None:
+        stages.append(
+            {
+                "stage": "Unsharp Sharpening",
+                "status": "Ran",
+                "detail": f"Crispened text and edge contours via `{s_filter}`.",
+            }
+        )
+    else:
+        s_skip = (
+            "Disabled via step override."
+            if overrides_dict.get("sharpening") is False
+            else "Skipped automatically (no upstream filters ran on clean input)."
+        )
+        stages.append({"stage": "Unsharp Sharpening", "status": "Skipped", "detail": s_skip})
+
+    return stages
+
+
+def _finite_float(value: Any) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    return num if math.isfinite(num) else None
+
+
+def summarize_benchmark_takeaways(
+    results: list[dict[str, Any]],
+    ocr_by_language: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Summarize key PSNR, EN CER, and burst gains without crashing on partial payloads."""
+    rows = [r for r in results if isinstance(r, dict)]
+    total_rows = len(rows)
+    total_scenarios = len({str(r["scenario"]) for r in rows if r.get("scenario") is not None})
+
+    by_scenario: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
+    for row in rows:
+        scen = row.get("scenario")
+        method = row.get("method")
+        if scen is not None and method is not None:
+            by_scenario[str(scen)][str(method)] = row
+
+    gains_by_method: dict[str, list[float]] = defaultdict(list)
+    burst_gains: list[float] = []
+
+    for scen, method_map in by_scenario.items():
+        nf_psnr = _finite_float(method_map.get("no_filter", {}).get("mean_psnr_db"))
+        if nf_psnr is None:
+            continue
+
+        other_psnrs: list[float] = []
+        for method, row in method_map.items():
+            if method == "no_filter":
+                continue
+            val = _finite_float(row.get("mean_psnr_db"))
+            if val is not None:
+                gains_by_method[method].append(val - nf_psnr)
+                other_psnrs.append(val)
+
+        if scen.startswith(("burst", "document_burst")) and other_psnrs:
+            burst_gains.append(max(other_psnrs) - nf_psnr)
+
+    best_psnr_method: str | None = None
+    best_psnr_gain_db: float | None = None
+    if gains_by_method:
+        best_psnr_method, best_psnr_gain_db = max(
+            ((m, sum(vals) / len(vals)) for m, vals in gains_by_method.items()),
+            key=lambda item: (item[1], item[0]),
+        )
+
+    burst_vs_single_psnr_gain_db: float | None = (
+        sum(burst_gains) / len(burst_gains) if burst_gains else None
+    )
+
+    best_en_cer_method: str | None = None
+    best_en_cer_drop: float | None = None
+    if isinstance(ocr_by_language, dict):
+        en_section = ocr_by_language.get("en")
+        summary = en_section.get("summary_by_method") if isinstance(en_section, dict) else None
+        if isinstance(summary, dict):
+            nf_entry = summary.get("no_filter")
+            nf_cer = _finite_float(nf_entry.get("mean_cer")) if isinstance(nf_entry, dict) else None
+            if nf_cer is not None:
+                cer_drops: list[tuple[str, float]] = []
+                for method, stats in summary.items():
+                    if method == "no_filter" or not isinstance(stats, dict):
+                        continue
+                    cer = _finite_float(stats.get("mean_cer"))
+                    if cer is not None:
+                        cer_drops.append((str(method), nf_cer - cer))
+                if cer_drops:
+                    best_en_cer_method, best_en_cer_drop = max(
+                        cer_drops,
+                        key=lambda item: (item[1], item[0]),
+                    )
+
+    return {
+        "best_psnr_method": best_psnr_method,
+        "best_psnr_gain_db": best_psnr_gain_db,
+        "best_en_cer_method": best_en_cer_method,
+        "best_en_cer_drop": best_en_cer_drop,
+        "burst_vs_single_psnr_gain_db": burst_vs_single_psnr_gain_db,
+        "total_scenarios": total_scenarios,
+        "total_rows": total_rows,
+    }
+
+
+def format_benchmark_value(value: Any, *, decimals: int = 2) -> str:
+    """Format numeric benchmark metrics cleanly, returning ``—`` for null or non-finite values."""
+    if int(decimals) < 0:
+        raise ValueError(f"decimals must be >= 0, got {decimals}")
+    num = _finite_float(value)
+    if num is None:
+        return "\u2014"
+    return f"{num:.{int(decimals)}f}"

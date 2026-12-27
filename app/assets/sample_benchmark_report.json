@@ -1,0 +1,2139 @@
+{
+  "schema_version": "0.2.0",
+  "seed": 42,
+  "quick": false,
+  "ocr_engine": "rapidocr-onnxruntime==1.4.4",
+  "eval_images": [
+    "chelsea_bgr.png",
+    "coffee_bgr.png"
+  ],
+  "eval_document_images": [
+    "doc_en_stamp_05.png",
+    "doc_en_table_04.png",
+    "doc_vi_invoice_01.png",
+    "doc_vi_note_02.png"
+  ],
+  "ocr_by_language": {
+    "en": {
+      "documents": [
+        "doc_en_stamp_05.png",
+        "doc_en_table_04.png"
+      ],
+      "summary_by_method": {
+        "no_filter": {
+          "count": 14,
+          "mean_cer": 0.06950178915496835,
+          "mean_wer": 0.25381140598531904,
+          "mean_ocr_confidence": 0.9575591942608747
+        },
+        "single_wiener": {
+          "count": 8,
+          "mean_cer": 0.09744013212221304,
+          "mean_wer": 0.328804347826087,
+          "mean_ocr_confidence": 0.9545221482574722
+        },
+        "single_bilateral": {
+          "count": 8,
+          "mean_cer": 0.13091223965501422,
+          "mean_wer": 0.44540513833992096,
+          "mean_ocr_confidence": 0.9374615077169505
+        },
+        "single_nlm": {
+          "count": 8,
+          "mean_cer": 0.16550830351408385,
+          "mean_wer": 0.5963438735177866,
+          "mean_ocr_confidence": 0.9205425383433619
+        },
+        "ablation_reverse_gaussian_first": {
+          "count": 6,
+          "mean_cer": 0.05137321466801235,
+          "mean_wer": 0.23616600790513834,
+          "mean_ocr_confidence": 0.9672861833023229
+        },
+        "ablation_clahe_before": {
+          "count": 8,
+          "mean_cer": 0.06353793926048261,
+          "mean_wer": 0.33720355731225293,
+          "mean_ocr_confidence": 0.969664700845713
+        },
+        "ablation_illum_before_denoise": {
+          "count": 8,
+          "mean_cer": 0.041603587485090375,
+          "mean_wer": 0.2267786561264822,
+          "mean_ocr_confidence": 0.9773235521883235
+        },
+        "adaptive_auto_v010": {
+          "count": 14,
+          "mean_cer": 0.021561611156986876,
+          "mean_wer": 0.1600790513833992,
+          "mean_ocr_confidence": 0.9827199935954388
+        },
+        "adaptive_auto_v020": {
+          "count": 14,
+          "mean_cer": 0.018314262121033383,
+          "mean_wer": 0.1442687747035573,
+          "mean_ocr_confidence": 0.9835016336600587
+        }
+      },
+      "results": [
+        {
+          "scenario": "document_shadow_sigma=10",
+          "method": "no_filter",
+          "count": 2,
+          "mean_cer": 0.0,
+          "mean_wer": 0.0,
+          "mean_ocr_confidence": 0.9963834173144004
+        },
+        {
+          "scenario": "document_shadow_sigma=10",
+          "method": "single_wiener",
+          "count": 2,
+          "mean_cer": 0.0,
+          "mean_wer": 0.0,
+          "mean_ocr_confidence": 0.9940255652920009
+        },
+        {
+          "scenario": "document_shadow_sigma=10",
+          "method": "single_bilateral",
+          "count": 2,
+          "mean_cer": 0.013716854757317185,
+          "mean_wer": 0.13339920948616601,
+          "mean_ocr_confidence": 0.9899979091815562
+        },
+        {
+          "scenario": "document_shadow_sigma=10",
+          "method": "single_nlm",
+          "count": 2,
+          "mean_cer": 0.0397284154509588,
+          "mean_wer": 0.4377470355731225,
+          "mean_ocr_confidence": 0.9797724361609743
+        },
+        {
+          "scenario": "document_shadow_sigma=10",
+          "method": "ablation_clahe_before",
+          "count": 2,
+          "mean_cer": 0.04115056427195155,
+          "mean_wer": 0.2865612648221344,
+          "mean_ocr_confidence": 0.9819729322040471
+        },
+        {
+          "scenario": "document_shadow_sigma=10",
+          "method": "ablation_illum_before_denoise",
+          "count": 2,
+          "mean_cer": 0.0,
+          "mean_wer": 0.0,
+          "mean_ocr_confidence": 0.993620133902624
+        },
+        {
+          "scenario": "document_shadow_sigma=10",
+          "method": "adaptive_auto_v010",
+          "count": 2,
+          "mean_cer": 0.002890173410404624,
+          "mean_wer": 0.043478260869565216,
+          "mean_ocr_confidence": 0.992897382101356
+        },
+        {
+          "scenario": "document_shadow_sigma=10",
+          "method": "adaptive_auto_v020",
+          "count": 2,
+          "mean_cer": 0.005780346820809248,
+          "mean_wer": 0.06521739130434782,
+          "mean_ocr_confidence": 0.9934077696957351
+        },
+        {
+          "scenario": "document_combo_p=0.03_sigma=10",
+          "method": "no_filter",
+          "count": 2,
+          "mean_cer": 0.053789338471419396,
+          "mean_wer": 0.28952569169960474,
+          "mean_ocr_confidence": 0.9642545425797555
+        },
+        {
+          "scenario": "document_combo_p=0.03_sigma=10",
+          "method": "single_wiener",
+          "count": 2,
+          "mean_cer": 0.06099183411322139,
+          "mean_wer": 0.31521739130434784,
+          "mean_ocr_confidence": 0.963337388829721
+        },
+        {
+          "scenario": "document_combo_p=0.03_sigma=10",
+          "method": "single_bilateral",
+          "count": 2,
+          "mean_cer": 0.0797550233966419,
+          "mean_wer": 0.4041501976284585,
+          "mean_ocr_confidence": 0.9442027644218363
+        },
+        {
+          "scenario": "document_combo_p=0.03_sigma=10",
+          "method": "single_nlm",
+          "count": 2,
+          "mean_cer": 0.057757592439673364,
+          "mean_wer": 0.5079051383399209,
+          "mean_ocr_confidence": 0.9520360614319316
+        },
+        {
+          "scenario": "document_combo_p=0.03_sigma=10",
+          "method": "ablation_clahe_before",
+          "count": 2,
+          "mean_cer": 0.0,
+          "mean_wer": 0.0,
+          "mean_ocr_confidence": 0.9933461515380901
+        },
+        {
+          "scenario": "document_combo_p=0.03_sigma=10",
+          "method": "ablation_reverse_gaussian_first",
+          "count": 2,
+          "mean_cer": 0.006858427378658593,
+          "mean_wer": 0.044466403162055336,
+          "mean_ocr_confidence": 0.9892990129800644
+        },
+        {
+          "scenario": "document_combo_p=0.03_sigma=10",
+          "method": "ablation_illum_before_denoise",
+          "count": 2,
+          "mean_cer": 0.008670520231213872,
+          "mean_wer": 0.06521739130434782,
+          "mean_ocr_confidence": 0.9932087993457966
+        },
+        {
+          "scenario": "document_combo_p=0.03_sigma=10",
+          "method": "adaptive_auto_v010",
+          "count": 2,
+          "mean_cer": 0.014794935315166529,
+          "mean_wer": 0.044466403162055336,
+          "mean_ocr_confidence": 0.9901359862775785
+        },
+        {
+          "scenario": "document_combo_p=0.03_sigma=10",
+          "method": "adaptive_auto_v020",
+          "count": 2,
+          "mean_cer": 0.002890173410404624,
+          "mean_wer": 0.021739130434782608,
+          "mean_ocr_confidence": 0.9933039069887286
+        },
+        {
+          "scenario": "document_combo_p=0.08_sigma=20",
+          "method": "no_filter",
+          "count": 2,
+          "mean_cer": 0.08411322139645838,
+          "mean_wer": 0.48616600790513836,
+          "mean_ocr_confidence": 0.9551273053801439
+        },
+        {
+          "scenario": "document_combo_p=0.08_sigma=20",
+          "method": "single_wiener",
+          "count": 2,
+          "mean_cer": 0.08048903569134783,
+          "mean_wer": 0.37747035573122534,
+          "mean_ocr_confidence": 0.9611316062755134
+        },
+        {
+          "scenario": "document_combo_p=0.08_sigma=20",
+          "method": "single_bilateral",
+          "count": 2,
+          "mean_cer": 0.10611065235342691,
+          "mean_wer": 0.44367588932806323,
+          "mean_ocr_confidence": 0.9303864592433431
+        },
+        {
+          "scenario": "document_combo_p=0.08_sigma=20",
+          "method": "single_nlm",
+          "count": 2,
+          "mean_cer": 0.15122947059363245,
+          "mean_wer": 0.5958498023715415,
+          "mean_ocr_confidence": 0.9322853864039303
+        },
+        {
+          "scenario": "document_combo_p=0.08_sigma=20",
+          "method": "ablation_clahe_before",
+          "count": 2,
+          "mean_cer": 0.08989356821726763,
+          "mean_wer": 0.441699604743083,
+          "mean_ocr_confidence": 0.9601036320062257
+        },
+        {
+          "scenario": "document_combo_p=0.08_sigma=20",
+          "method": "ablation_reverse_gaussian_first",
+          "count": 2,
+          "mean_cer": 0.03213597577759428,
+          "mean_wer": 0.24110671936758893,
+          "mean_ocr_confidence": 0.9774869186228328
+        },
+        {
+          "scenario": "document_combo_p=0.08_sigma=20",
+          "method": "ablation_illum_before_denoise",
+          "count": 2,
+          "mean_cer": 0.05089916506101477,
+          "mean_wer": 0.3982213438735178,
+          "mean_ocr_confidence": 0.9728198600450844
+        },
+        {
+          "scenario": "document_combo_p=0.08_sigma=20",
+          "method": "adaptive_auto_v010",
+          "count": 2,
+          "mean_cer": 0.02601156069364162,
+          "mean_wer": 0.2391304347826087,
+          "mean_ocr_confidence": 0.9810099669196981
+        },
+        {
+          "scenario": "document_combo_p=0.08_sigma=20",
+          "method": "adaptive_auto_v020",
+          "count": 2,
+          "mean_cer": 0.028901734104046242,
+          "mean_wer": 0.2391304347826087,
+          "mean_ocr_confidence": 0.9829349940959995
+        },
+        {
+          "scenario": "document_ocr_stress_p=0.15_sigma=25",
+          "method": "no_filter",
+          "count": 2,
+          "mean_cer": 0.3150518396183136,
+          "mean_wer": 0.7984189723320159,
+          "mean_ocr_confidence": 0.820929207820205
+        },
+        {
+          "scenario": "document_ocr_stress_p=0.15_sigma=25",
+          "method": "single_wiener",
+          "count": 2,
+          "mean_cer": 0.24827965868428295,
+          "mean_wer": 0.6225296442687747,
+          "mean_ocr_confidence": 0.8995940326326534
+        },
+        {
+          "scenario": "document_ocr_stress_p=0.15_sigma=25",
+          "method": "single_bilateral",
+          "count": 2,
+          "mean_cer": 0.3240664281126709,
+          "mean_wer": 0.8003952569169961,
+          "mean_ocr_confidence": 0.8852588980210666
+        },
+        {
+          "scenario": "document_ocr_stress_p=0.15_sigma=25",
+          "method": "single_nlm",
+          "count": 2,
+          "mean_cer": 0.41331773557207085,
+          "mean_wer": 0.8438735177865613,
+          "mean_ocr_confidence": 0.8180762693766109
+        },
+        {
+          "scenario": "document_ocr_stress_p=0.15_sigma=25",
+          "method": "ablation_clahe_before",
+          "count": 2,
+          "mean_cer": 0.12310762455271125,
+          "mean_wer": 0.6205533596837944,
+          "mean_ocr_confidence": 0.943236087634489
+        },
+        {
+          "scenario": "document_ocr_stress_p=0.15_sigma=25",
+          "method": "ablation_reverse_gaussian_first",
+          "count": 2,
+          "mean_cer": 0.1151252408477842,
+          "mean_wer": 0.42292490118577075,
+          "mean_ocr_confidence": 0.9350726183040715
+        },
+        {
+          "scenario": "document_ocr_stress_p=0.15_sigma=25",
+          "method": "ablation_illum_before_denoise",
+          "count": 2,
+          "mean_cer": 0.10684466464813286,
+          "mean_wer": 0.44367588932806323,
+          "mean_ocr_confidence": 0.9496454154597884
+        },
+        {
+          "scenario": "document_ocr_stress_p=0.15_sigma=25",
+          "method": "adaptive_auto_v010",
+          "count": 2,
+          "mean_cer": 0.07617671345995045,
+          "mean_wer": 0.4209486166007905,
+          "mean_ocr_confidence": 0.9533645561204857
+        },
+        {
+          "scenario": "document_ocr_stress_p=0.15_sigma=25",
+          "method": "adaptive_auto_v020",
+          "count": 2,
+          "mean_cer": 0.07220845949169649,
+          "mean_wer": 0.4644268774703557,
+          "mean_ocr_confidence": 0.9517615921181901
+        },
+        {
+          "scenario": "document_burst_n=3_sigma=20",
+          "method": "no_filter",
+          "count": 2,
+          "mean_cer": 0.01082668134691256,
+          "mean_wer": 0.06719367588932806,
+          "mean_ocr_confidence": 0.9881082300518906
+        },
+        {
+          "scenario": "document_burst_n=3_sigma=20",
+          "method": "adaptive_auto_v010",
+          "count": 2,
+          "mean_cer": 0.03105789521974493,
+          "mean_wer": 0.3725296442687747,
+          "mean_ocr_confidence": 0.9837398002905184
+        },
+        {
+          "scenario": "document_burst_n=3_sigma=20",
+          "method": "adaptive_auto_v020",
+          "count": 2,
+          "mean_cer": 0.01841912102027709,
+          "mean_wer": 0.21936758893280633,
+          "mean_ocr_confidence": 0.983715056824995
+        },
+        {
+          "scenario": "document_burst_n=5_sigma=20",
+          "method": "no_filter",
+          "count": 2,
+          "mean_cer": 0.01082668134691256,
+          "mean_wer": 0.06719367588932806,
+          "mean_ocr_confidence": 0.9880052348106121
+        },
+        {
+          "scenario": "document_burst_n=5_sigma=20",
+          "method": "adaptive_auto_v010",
+          "count": 2,
+          "mean_cer": 0.0,
+          "mean_wer": 0.0,
+          "mean_ocr_confidence": 0.9910654303035145
+        },
+        {
+          "scenario": "document_burst_n=5_sigma=20",
+          "method": "adaptive_auto_v020",
+          "count": 2,
+          "mean_cer": 0.0,
+          "mean_wer": 0.0,
+          "mean_ocr_confidence": 0.9924527149980091
+        },
+        {
+          "scenario": "document_burst_n=7_sigma=20",
+          "method": "no_filter",
+          "count": 2,
+          "mean_cer": 0.011904761904761904,
+          "mean_wer": 0.06818181818181818,
+          "mean_ocr_confidence": 0.9901064218691149
+        },
+        {
+          "scenario": "document_burst_n=7_sigma=20",
+          "method": "adaptive_auto_v010",
+          "count": 2,
+          "mean_cer": 0.0,
+          "mean_wer": 0.0,
+          "mean_ocr_confidence": 0.9868268331549197
+        },
+        {
+          "scenario": "document_burst_n=7_sigma=20",
+          "method": "adaptive_auto_v020",
+          "count": 2,
+          "mean_cer": 0.0,
+          "mean_wer": 0.0,
+          "mean_ocr_confidence": 0.9869354008987545
+        }
+      ]
+    },
+    "vi": {
+      "documents": [
+        "doc_vi_invoice_01.png",
+        "doc_vi_note_02.png"
+      ],
+      "summary_by_method": {
+        "no_filter": {
+          "count": 14,
+          "mean_cer": 0.2428192664604507,
+          "mean_wer": 0.8856872294372293,
+          "mean_ocr_confidence": 0.946878181279625
+        },
+        "single_wiener": {
+          "count": 8,
+          "mean_cer": 0.26295293857711005,
+          "mean_wer": 0.8999763257575758,
+          "mean_ocr_confidence": 0.921720347154182
+        },
+        "single_bilateral": {
+          "count": 8,
+          "mean_cer": 0.2999779054352629,
+          "mean_wer": 0.9152462121212122,
+          "mean_ocr_confidence": 0.9010183982624476
+        },
+        "single_nlm": {
+          "count": 8,
+          "mean_cer": 0.4198961555457357,
+          "mean_wer": 0.9576231060606061,
+          "mean_ocr_confidence": 0.8751588083923881
+        },
+        "ablation_reverse_gaussian_first": {
+          "count": 6,
+          "mean_cer": 0.27026808071880987,
+          "mean_wer": 0.8819444444444445,
+          "mean_ocr_confidence": 0.9193902822614285
+        },
+        "ablation_clahe_before": {
+          "count": 8,
+          "mean_cer": 0.2693548387096774,
+          "mean_wer": 0.8881392045454546,
+          "mean_ocr_confidence": 0.9152216351187179
+        },
+        "ablation_illum_before_denoise": {
+          "count": 8,
+          "mean_cer": 0.24884555899248784,
+          "mean_wer": 0.8767755681818182,
+          "mean_ocr_confidence": 0.9326653745878363
+        },
+        "adaptive_auto_v010": {
+          "count": 14,
+          "mean_cer": 0.23130484186604378,
+          "mean_wer": 0.8700622294372293,
+          "mean_ocr_confidence": 0.9428836812190589
+        },
+        "adaptive_auto_v020": {
+          "count": 14,
+          "mean_cer": 0.2304115901773878,
+          "mean_wer": 0.8701975108225107,
+          "mean_ocr_confidence": 0.9466833898720245
+        }
+      },
+      "results": [
+        {
+          "scenario": "document_shadow_sigma=10",
+          "method": "no_filter",
+          "count": 2,
+          "mean_cer": 0.19931506849315067,
+          "mean_wer": 0.8304924242424243,
+          "mean_ocr_confidence": 0.9709005062424463
+        },
+        {
+          "scenario": "document_shadow_sigma=10",
+          "method": "single_wiener",
+          "count": 2,
+          "mean_cer": 0.19931506849315067,
+          "mean_wer": 0.8304924242424243,
+          "mean_ocr_confidence": 0.9679418919583221
+        },
+        {
+          "scenario": "document_shadow_sigma=10",
+          "method": "single_bilateral",
+          "count": 2,
+          "mean_cer": 0.21906760936809544,
+          "mean_wer": 0.8612689393939394,
+          "mean_ocr_confidence": 0.9522362442291895
+        },
+        {
+          "scenario": "document_shadow_sigma=10",
+          "method": "single_nlm",
+          "count": 2,
+          "mean_cer": 0.3351524524966858,
+          "mean_wer": 0.9692234848484849,
+          "mean_ocr_confidence": 0.9367873398939275
+        },
+        {
+          "scenario": "document_shadow_sigma=10",
+          "method": "ablation_clahe_before",
+          "count": 2,
+          "mean_cer": 0.21906760936809544,
+          "mean_wer": 0.8612689393939394,
+          "mean_ocr_confidence": 0.9379936923359244
+        },
+        {
+          "scenario": "document_shadow_sigma=10",
+          "method": "ablation_illum_before_denoise",
+          "count": 2,
+          "mean_cer": 0.20273972602739726,
+          "mean_wer": 0.8465909090909092,
+          "mean_ocr_confidence": 0.9603109978933915
+        },
+        {
+          "scenario": "document_shadow_sigma=10",
+          "method": "adaptive_auto_v010",
+          "count": 2,
+          "mean_cer": 0.20596553247901017,
+          "mean_wer": 0.8617424242424243,
+          "mean_ocr_confidence": 0.9595939528885336
+        },
+        {
+          "scenario": "document_shadow_sigma=10",
+          "method": "adaptive_auto_v020",
+          "count": 2,
+          "mean_cer": 0.20273972602739726,
+          "mean_wer": 0.8465909090909092,
+          "mean_ocr_confidence": 0.9576370633136598
+        },
+        {
+          "scenario": "document_combo_p=0.03_sigma=10",
+          "method": "no_filter",
+          "count": 2,
+          "mean_cer": 0.23901900132567389,
+          "mean_wer": 0.9232954545454546,
+          "mean_ocr_confidence": 0.9444298334644385
+        },
+        {
+          "scenario": "document_combo_p=0.03_sigma=10",
+          "method": "single_wiener",
+          "count": 2,
+          "mean_cer": 0.2551480335837384,
+          "mean_wer": 0.9232954545454546,
+          "mean_ocr_confidence": 0.9275254451991115
+        },
+        {
+          "scenario": "document_combo_p=0.03_sigma=10",
+          "method": "single_bilateral",
+          "count": 2,
+          "mean_cer": 0.25212107821475915,
+          "mean_wer": 0.9232954545454546,
+          "mean_ocr_confidence": 0.9199755884584706
+        },
+        {
+          "scenario": "document_combo_p=0.03_sigma=10",
+          "method": "single_nlm",
+          "count": 2,
+          "mean_cer": 0.2752982766239505,
+          "mean_wer": 0.9228219696969697,
+          "mean_ocr_confidence": 0.9023644759619858
+        },
+        {
+          "scenario": "document_combo_p=0.03_sigma=10",
+          "method": "ablation_clahe_before",
+          "count": 2,
+          "mean_cer": 0.2057666813963765,
+          "mean_wer": 0.8612689393939394,
+          "mean_ocr_confidence": 0.9546804359435379
+        },
+        {
+          "scenario": "document_combo_p=0.03_sigma=10",
+          "method": "ablation_reverse_gaussian_first",
+          "count": 2,
+          "mean_cer": 0.21886875828546176,
+          "mean_wer": 0.8612689393939394,
+          "mean_ocr_confidence": 0.9470986582062387
+        },
+        {
+          "scenario": "document_combo_p=0.03_sigma=10",
+          "method": "ablation_illum_before_denoise",
+          "count": 2,
+          "mean_cer": 0.2154441007512152,
+          "mean_wer": 0.8612689393939394,
+          "mean_ocr_confidence": 0.9682285868400313
+        },
+        {
+          "scenario": "document_combo_p=0.03_sigma=10",
+          "method": "adaptive_auto_v010",
+          "count": 2,
+          "mean_cer": 0.2122182942996023,
+          "mean_wer": 0.8612689393939394,
+          "mean_ocr_confidence": 0.9743568908914804
+        },
+        {
+          "scenario": "document_combo_p=0.03_sigma=10",
+          "method": "adaptive_auto_v020",
+          "count": 2,
+          "mean_cer": 0.2122182942996023,
+          "mean_wer": 0.8612689393939394,
+          "mean_ocr_confidence": 0.9661943376363087
+        },
+        {
+          "scenario": "document_combo_p=0.08_sigma=20",
+          "method": "no_filter",
+          "count": 2,
+          "mean_cer": 0.2722713212549713,
+          "mean_wer": 0.9232954545454546,
+          "mean_ocr_confidence": 0.9219799327166792
+        },
+        {
+          "scenario": "document_combo_p=0.08_sigma=20",
+          "method": "single_wiener",
+          "count": 2,
+          "mean_cer": 0.271873619089704,
+          "mean_wer": 0.8925189393939394,
+          "mean_ocr_confidence": 0.9179122431237323
+        },
+        {
+          "scenario": "document_combo_p=0.08_sigma=20",
+          "method": "single_bilateral",
+          "count": 2,
+          "mean_cer": 0.3830976579761379,
+          "mean_wer": 0.9071969696969697,
+          "mean_ocr_confidence": 0.860416400681149
+        },
+        {
+          "scenario": "document_combo_p=0.08_sigma=20",
+          "method": "single_nlm",
+          "count": 2,
+          "mean_cer": 0.33192664604507294,
+          "mean_wer": 0.9535984848484849,
+          "mean_ocr_confidence": 0.8813455507597577
+        },
+        {
+          "scenario": "document_combo_p=0.08_sigma=20",
+          "method": "ablation_clahe_before",
+          "count": 2,
+          "mean_cer": 0.2950508174988953,
+          "mean_wer": 0.9071969696969697,
+          "mean_ocr_confidence": 0.9026670415680393
+        },
+        {
+          "scenario": "document_combo_p=0.08_sigma=20",
+          "method": "ablation_reverse_gaussian_first",
+          "count": 2,
+          "mean_cer": 0.24487406098099868,
+          "mean_wer": 0.8764204545454546,
+          "mean_ocr_confidence": 0.9433482970789009
+        },
+        {
+          "scenario": "document_combo_p=0.08_sigma=20",
+          "method": "ablation_illum_before_denoise",
+          "count": 2,
+          "mean_cer": 0.25212107821475915,
+          "mean_wer": 0.8764204545454546,
+          "mean_ocr_confidence": 0.9358864672790033
+        },
+        {
+          "scenario": "document_combo_p=0.08_sigma=20",
+          "method": "adaptive_auto_v010",
+          "count": 2,
+          "mean_cer": 0.24547061422889968,
+          "mean_wer": 0.8764204545454546,
+          "mean_ocr_confidence": 0.9415536482343738
+        },
+        {
+          "scenario": "document_combo_p=0.08_sigma=20",
+          "method": "adaptive_auto_v020",
+          "count": 2,
+          "mean_cer": 0.24547061422889968,
+          "mean_wer": 0.8764204545454546,
+          "mean_ocr_confidence": 0.9405849019492649
+        },
+        {
+          "scenario": "document_ocr_stress_p=0.15_sigma=25",
+          "method": "no_filter",
+          "count": 2,
+          "mean_cer": 0.3647812638091029,
+          "mean_wer": 0.984375,
+          "mean_ocr_confidence": 0.8444819261000296
+        },
+        {
+          "scenario": "document_ocr_stress_p=0.15_sigma=25",
+          "method": "single_wiener",
+          "count": 2,
+          "mean_cer": 0.3254750331418471,
+          "mean_wer": 0.9535984848484849,
+          "mean_ocr_confidence": 0.8735018083355625
+        },
+        {
+          "scenario": "document_ocr_stress_p=0.15_sigma=25",
+          "method": "single_bilateral",
+          "count": 2,
+          "mean_cer": 0.3456252761820592,
+          "mean_wer": 0.9692234848484849,
+          "mean_ocr_confidence": 0.8714453596809808
+        },
+        {
+          "scenario": "document_ocr_stress_p=0.15_sigma=25",
+          "method": "single_nlm",
+          "count": 2,
+          "mean_cer": 0.7372072470172337,
+          "mean_wer": 0.9848484848484849,
+          "mean_ocr_confidence": 0.7801378669538814
+        },
+        {
+          "scenario": "document_ocr_stress_p=0.15_sigma=25",
+          "method": "ablation_clahe_before",
+          "count": 2,
+          "mean_cer": 0.3575342465753425,
+          "mean_wer": 0.9228219696969697,
+          "mean_ocr_confidence": 0.8655453706273699
+        },
+        {
+          "scenario": "document_ocr_stress_p=0.15_sigma=25",
+          "method": "ablation_reverse_gaussian_first",
+          "count": 2,
+          "mean_cer": 0.34706142288996905,
+          "mean_wer": 0.9081439393939394,
+          "mean_ocr_confidence": 0.867723891499146
+        },
+        {
+          "scenario": "document_ocr_stress_p=0.15_sigma=25",
+          "method": "ablation_illum_before_denoise",
+          "count": 2,
+          "mean_cer": 0.32507733097657976,
+          "mean_wer": 0.9228219696969697,
+          "mean_ocr_confidence": 0.8662354463389189
+        },
+        {
+          "scenario": "document_ocr_stress_p=0.15_sigma=25",
+          "method": "adaptive_auto_v010",
+          "count": 2,
+          "mean_cer": 0.3019001325673884,
+          "mean_wer": 0.9223484848484849,
+          "mean_ocr_confidence": 0.8702021799362263
+        },
+        {
+          "scenario": "document_ocr_stress_p=0.15_sigma=25",
+          "method": "adaptive_auto_v020",
+          "count": 2,
+          "mean_cer": 0.29847547503314187,
+          "mean_wer": 0.9228219696969697,
+          "mean_ocr_confidence": 0.8869216948829797
+        },
+        {
+          "scenario": "document_burst_n=3_sigma=20",
+          "method": "no_filter",
+          "count": 2,
+          "mean_cer": 0.20919133893062306,
+          "mean_wer": 0.8461174242424243,
+          "mean_ocr_confidence": 0.9818540758385734
+        },
+        {
+          "scenario": "document_burst_n=3_sigma=20",
+          "method": "adaptive_auto_v010",
+          "count": 2,
+          "mean_cer": 0.23197083517454703,
+          "mean_wer": 0.8764204545454546,
+          "mean_ocr_confidence": 0.9327841012805378
+        },
+        {
+          "scenario": "document_burst_n=3_sigma=20",
+          "method": "adaptive_auto_v020",
+          "count": 2,
+          "mean_cer": 0.23539549270879362,
+          "mean_wer": 0.8764204545454546,
+          "mean_ocr_confidence": 0.9316154615748373
+        },
+        {
+          "scenario": "document_burst_n=5_sigma=20",
+          "method": "no_filter",
+          "count": 2,
+          "mean_cer": 0.20596553247901017,
+          "mean_wer": 0.8461174242424243,
+          "mean_ocr_confidence": 0.9815591914758849
+        },
+        {
+          "scenario": "document_burst_n=5_sigma=20",
+          "method": "adaptive_auto_v010",
+          "count": 2,
+          "mean_cer": 0.20596553247901017,
+          "mean_wer": 0.8461174242424243,
+          "mean_ocr_confidence": 0.9652397319246417
+        },
+        {
+          "scenario": "document_burst_n=5_sigma=20",
+          "method": "adaptive_auto_v020",
+          "count": 2,
+          "mean_cer": 0.20596553247901017,
+          "mean_wer": 0.8461174242424243,
+          "mean_ocr_confidence": 0.9749976692432818
+        },
+        {
+          "scenario": "document_burst_n=7_sigma=20",
+          "method": "no_filter",
+          "count": 2,
+          "mean_cer": 0.20919133893062306,
+          "mean_wer": 0.8461174242424243,
+          "mean_ocr_confidence": 0.9829418031193238
+        },
+        {
+          "scenario": "document_burst_n=7_sigma=20",
+          "method": "adaptive_auto_v010",
+          "count": 2,
+          "mean_cer": 0.21564295183384885,
+          "mean_wer": 0.8461174242424243,
+          "mean_ocr_confidence": 0.9564552633776183
+        },
+        {
+          "scenario": "document_burst_n=7_sigma=20",
+          "method": "adaptive_auto_v020",
+          "count": 2,
+          "mean_cer": 0.21261599646486962,
+          "mean_wer": 0.8617424242424243,
+          "mean_ocr_confidence": 0.9688326005038395
+        }
+      ]
+    }
+  },
+  "results": [
+    {
+      "scenario": "salt_pepper_p=0.02",
+      "method": "no_filter",
+      "count": 2,
+      "mean_psnr_db": 22.014498467268147,
+      "mean_ssim": 0.624946266412735,
+      "mean_latency_ms": 0.0,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "salt_pepper_p=0.02",
+      "method": "adaptive_auto",
+      "count": 2,
+      "mean_psnr_db": 30.32077165201995,
+      "mean_ssim": 0.925303041934967,
+      "mean_latency_ms": 134.81830750060908,
+      "classification_accuracy": 1.0,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "salt_pepper_p=0.05",
+      "method": "no_filter",
+      "count": 2,
+      "mean_psnr_db": 18.109079016450593,
+      "mean_ssim": 0.36118580400943756,
+      "mean_latency_ms": 0.0,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "salt_pepper_p=0.05",
+      "method": "adaptive_auto",
+      "count": 2,
+      "mean_psnr_db": 30.07861410695732,
+      "mean_ssim": 0.9227702021598816,
+      "mean_latency_ms": 133.7714524997864,
+      "classification_accuracy": 1.0,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "salt_pepper_p=0.15",
+      "method": "no_filter",
+      "count": 2,
+      "mean_psnr_db": 13.311100807274327,
+      "mean_ssim": 0.1247059628367424,
+      "mean_latency_ms": 0.0,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "salt_pepper_p=0.15",
+      "method": "adaptive_auto",
+      "count": 2,
+      "mean_psnr_db": 29.164248237720503,
+      "mean_ssim": 0.9089640378952026,
+      "mean_latency_ms": 135.35944300019764,
+      "classification_accuracy": 1.0,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "salt_pepper_p=0.3",
+      "method": "no_filter",
+      "count": 2,
+      "mean_psnr_db": 10.27596527444372,
+      "mean_ssim": 0.0589964110404253,
+      "mean_latency_ms": 0.0,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "salt_pepper_p=0.3",
+      "method": "adaptive_auto",
+      "count": 2,
+      "mean_psnr_db": 27.447282921278315,
+      "mean_ssim": 0.8720012009143829,
+      "mean_latency_ms": 139.90846349952335,
+      "classification_accuracy": 1.0,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=5",
+      "method": "no_filter",
+      "count": 2,
+      "mean_psnr_db": 34.21070866321092,
+      "mean_ssim": 0.8700589835643768,
+      "mean_latency_ms": 0.0,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=5",
+      "method": "adaptive_auto",
+      "count": 2,
+      "mean_psnr_db": 29.347671067889603,
+      "mean_ssim": 0.8908100724220276,
+      "mean_latency_ms": 57.539203500709846,
+      "classification_accuracy": 1.0,
+      "sigma_mae": 1.300963676797628,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=5",
+      "method": "single_wiener",
+      "count": 2,
+      "mean_psnr_db": 29.347671067889603,
+      "mean_ssim": 0.8908100724220276,
+      "mean_latency_ms": 57.10907250067976,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=5",
+      "method": "single_bilateral",
+      "count": 2,
+      "mean_psnr_db": 31.58563251240194,
+      "mean_ssim": 0.880171149969101,
+      "mean_latency_ms": 55.24326399972779,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=5",
+      "method": "single_nlm",
+      "count": 2,
+      "mean_psnr_db": 29.45545637802925,
+      "mean_ssim": 0.8151502013206482,
+      "mean_latency_ms": 244.18249249902146,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=5",
+      "method": "ablation_clahe_after",
+      "count": 2,
+      "mean_psnr_db": 18.03956117185553,
+      "mean_ssim": 0.6676693856716156,
+      "mean_latency_ms": 56.75079050161003,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=5",
+      "method": "ablation_clahe_before",
+      "count": 2,
+      "mean_psnr_db": 18.57466152585723,
+      "mean_ssim": 0.7260408401489258,
+      "mean_latency_ms": 54.552681000132,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=10",
+      "method": "no_filter",
+      "count": 2,
+      "mean_psnr_db": 28.27585229773673,
+      "mean_ssim": 0.6667221486568451,
+      "mean_latency_ms": 0.0,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=10",
+      "method": "adaptive_auto",
+      "count": 2,
+      "mean_psnr_db": 31.01809560858894,
+      "mean_ssim": 0.8691750168800354,
+      "mean_latency_ms": 53.981290500814794,
+      "classification_accuracy": 1.0,
+      "sigma_mae": 0.7487027427724238,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=10",
+      "method": "single_wiener",
+      "count": 2,
+      "mean_psnr_db": 27.777982424155347,
+      "mean_ssim": 0.810289055109024,
+      "mean_latency_ms": 55.97708850109484,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=10",
+      "method": "single_bilateral",
+      "count": 2,
+      "mean_psnr_db": 31.01809560858894,
+      "mean_ssim": 0.8691750168800354,
+      "mean_latency_ms": 55.12869100130047,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=10",
+      "method": "single_nlm",
+      "count": 2,
+      "mean_psnr_db": 28.94498423724199,
+      "mean_ssim": 0.7925572395324707,
+      "mean_latency_ms": 235.16155699871888,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=10",
+      "method": "ablation_clahe_after",
+      "count": 2,
+      "mean_psnr_db": 19.362478252705962,
+      "mean_ssim": 0.7343092858791351,
+      "mean_latency_ms": 57.92375349847134,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=10",
+      "method": "ablation_clahe_before",
+      "count": 2,
+      "mean_psnr_db": 18.658016896773923,
+      "mean_ssim": 0.7218717932701111,
+      "mean_latency_ms": 231.43338699992455,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=20",
+      "method": "no_filter",
+      "count": 2,
+      "mean_psnr_db": 22.378545661406953,
+      "mean_ssim": 0.39889365434646606,
+      "mean_latency_ms": 0.0,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=20",
+      "method": "adaptive_auto",
+      "count": 2,
+      "mean_psnr_db": 27.470414238616257,
+      "mean_ssim": 0.7176147997379303,
+      "mean_latency_ms": 227.65637449992937,
+      "classification_accuracy": 1.0,
+      "sigma_mae": 0.014825796886583475,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=20",
+      "method": "single_wiener",
+      "count": 2,
+      "mean_psnr_db": 25.423881533495035,
+      "mean_ssim": 0.6437185406684875,
+      "mean_latency_ms": 55.99857099878136,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=20",
+      "method": "single_bilateral",
+      "count": 2,
+      "mean_psnr_db": 27.509944810316988,
+      "mean_ssim": 0.6963178813457489,
+      "mean_latency_ms": 57.47375650025788,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=20",
+      "method": "single_nlm",
+      "count": 2,
+      "mean_psnr_db": 27.470414238616257,
+      "mean_ssim": 0.7176147997379303,
+      "mean_latency_ms": 218.4963895015244,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=20",
+      "method": "ablation_clahe_after",
+      "count": 2,
+      "mean_psnr_db": 20.000933027125576,
+      "mean_ssim": 0.6627692580223083,
+      "mean_latency_ms": 224.8289554991061,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=20",
+      "method": "ablation_clahe_before",
+      "count": 2,
+      "mean_psnr_db": 19.73419724430817,
+      "mean_ssim": 0.692030519247055,
+      "mean_latency_ms": 225.24765400157776,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=35",
+      "method": "no_filter",
+      "count": 2,
+      "mean_psnr_db": 17.74608914221077,
+      "mean_ssim": 0.22092874348163605,
+      "mean_latency_ms": 0.0,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=35",
+      "method": "adaptive_auto",
+      "count": 2,
+      "mean_psnr_db": 25.875167535428204,
+      "mean_ssim": 0.6564246416091919,
+      "mean_latency_ms": 224.74020700065012,
+      "classification_accuracy": 1.0,
+      "sigma_mae": 1.6419570051890293,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=35",
+      "method": "single_wiener",
+      "count": 2,
+      "mean_psnr_db": 22.666776748387424,
+      "mean_ssim": 0.4594392031431198,
+      "mean_latency_ms": 56.82820500078378,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=35",
+      "method": "single_bilateral",
+      "count": 2,
+      "mean_psnr_db": 19.58796593118431,
+      "mean_ssim": 0.2847152501344681,
+      "mean_latency_ms": 57.41133099945728,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=35",
+      "method": "single_nlm",
+      "count": 2,
+      "mean_psnr_db": 25.875167535428204,
+      "mean_ssim": 0.6564246416091919,
+      "mean_latency_ms": 222.1708685010526,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=35",
+      "method": "ablation_clahe_after",
+      "count": 2,
+      "mean_psnr_db": 20.139674892907067,
+      "mean_ssim": 0.60040682554245,
+      "mean_latency_ms": 228.72560899850214,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=35",
+      "method": "ablation_clahe_before",
+      "count": 2,
+      "mean_psnr_db": 20.03860214807211,
+      "mean_ssim": 0.6175117492675781,
+      "mean_latency_ms": 224.38601249814383,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=50",
+      "method": "no_filter",
+      "count": 2,
+      "mean_psnr_db": 14.93965821614777,
+      "mean_ssim": 0.14150014147162437,
+      "mean_latency_ms": 0.0,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=50",
+      "method": "adaptive_auto",
+      "count": 2,
+      "mean_psnr_db": 24.47564496157402,
+      "mean_ssim": 0.6117012202739716,
+      "mean_latency_ms": 226.9745964986214,
+      "classification_accuracy": 1.0,
+      "sigma_mae": 4.04002965159377,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=50",
+      "method": "single_wiener",
+      "count": 2,
+      "mean_psnr_db": 20.642704416038143,
+      "mean_ssim": 0.3508979082107544,
+      "mean_latency_ms": 75.63054650017875,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=50",
+      "method": "single_bilateral",
+      "count": 2,
+      "mean_psnr_db": 14.207464124629675,
+      "mean_ssim": 0.130081694573164,
+      "mean_latency_ms": 57.46284300039406,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=50",
+      "method": "single_nlm",
+      "count": 2,
+      "mean_psnr_db": 24.47564496157402,
+      "mean_ssim": 0.6117012202739716,
+      "mean_latency_ms": 228.4393784993881,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=50",
+      "method": "ablation_clahe_after",
+      "count": 2,
+      "mean_psnr_db": 20.063607404010824,
+      "mean_ssim": 0.5494217425584793,
+      "mean_latency_ms": 226.56296249988372,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "gaussian_sigma=50",
+      "method": "ablation_clahe_before",
+      "count": 2,
+      "mean_psnr_db": 19.494753599426353,
+      "mean_ssim": 0.5563683062791824,
+      "mean_latency_ms": 228.1319949979661,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "mixed_p=0.05_sigma=10",
+      "method": "no_filter",
+      "count": 2,
+      "mean_psnr_db": 17.713728570274064,
+      "mean_ssim": 0.29623427987098694,
+      "mean_latency_ms": 0.0,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "mixed_p=0.05_sigma=10",
+      "method": "adaptive_auto",
+      "count": 2,
+      "mean_psnr_db": 27.531985196762854,
+      "mean_ssim": 0.7833171188831329,
+      "mean_latency_ms": 122.50142750053783,
+      "classification_accuracy": 1.0,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "mixed_p=0.05_sigma=10",
+      "method": "ablation_reverse_gaussian_first",
+      "count": 2,
+      "mean_psnr_db": 28.567445822378332,
+      "mean_ssim": 0.7705173194408417,
+      "mean_latency_ms": 258.7508365013491,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "mixed_p=0.1_sigma=25",
+      "method": "no_filter",
+      "count": 2,
+      "mean_psnr_db": 14.020457223953759,
+      "mean_ssim": 0.13417234644293785,
+      "mean_latency_ms": 0.0,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "mixed_p=0.1_sigma=25",
+      "method": "adaptive_auto",
+      "count": 2,
+      "mean_psnr_db": 27.364055666049815,
+      "mean_ssim": 0.7044690847396851,
+      "mean_latency_ms": 296.6375870000775,
+      "classification_accuracy": 1.0,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "mixed_p=0.1_sigma=25",
+      "method": "ablation_reverse_gaussian_first",
+      "count": 2,
+      "mean_psnr_db": 23.94554476201513,
+      "mean_ssim": 0.5785087645053864,
+      "mean_latency_ms": 261.67836350032303,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "burst_n=3_sigma=20",
+      "method": "no_filter",
+      "count": 2,
+      "mean_psnr_db": 22.37879481700213,
+      "mean_ssim": 0.3984454423189163,
+      "mean_latency_ms": 0.0,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "burst_n=3_sigma=20",
+      "method": "adaptive_auto",
+      "count": 2,
+      "mean_psnr_db": 21.57835655782838,
+      "mean_ssim": 0.5673657059669495,
+      "mean_latency_ms": 79.3908885007113,
+      "classification_accuracy": 1.0,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "burst_n=5_sigma=20",
+      "method": "no_filter",
+      "count": 2,
+      "mean_psnr_db": 22.373531811177216,
+      "mean_ssim": 0.39829856157302856,
+      "mean_latency_ms": 0.0,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "burst_n=5_sigma=20",
+      "method": "adaptive_auto",
+      "count": 2,
+      "mean_psnr_db": 22.191357130864635,
+      "mean_ssim": 0.5168952494859695,
+      "mean_latency_ms": 101.9177900016075,
+      "classification_accuracy": 1.0,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "burst_n=7_sigma=20",
+      "method": "no_filter",
+      "count": 2,
+      "mean_psnr_db": 22.38476163280479,
+      "mean_ssim": 0.39913351833820343,
+      "mean_latency_ms": 0.0,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "burst_n=7_sigma=20",
+      "method": "adaptive_auto",
+      "count": 2,
+      "mean_psnr_db": 22.330263360218055,
+      "mean_ssim": 0.5239228457212448,
+      "mean_latency_ms": 126.98411299970758,
+      "classification_accuracy": 1.0,
+      "sigma_mae": null,
+      "mean_cer": null,
+      "mean_wer": null,
+      "mean_ocr_confidence": null
+    },
+    {
+      "scenario": "document_shadow_sigma=10",
+      "method": "no_filter",
+      "count": 4,
+      "mean_psnr_db": 10.673131978084054,
+      "mean_ssim": 0.3969869241118431,
+      "mean_latency_ms": 0.0,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.09965753424657534,
+      "mean_wer": 0.41524621212121215,
+      "mean_ocr_confidence": 0.9836419617784233
+    },
+    {
+      "scenario": "document_shadow_sigma=10",
+      "method": "single_wiener",
+      "count": 4,
+      "mean_psnr_db": 10.74279072348267,
+      "mean_ssim": 0.8590060025453568,
+      "mean_latency_ms": 182.4153492498226,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.09965753424657534,
+      "mean_wer": 0.41524621212121215,
+      "mean_ocr_confidence": 0.9809837286251615
+    },
+    {
+      "scenario": "document_shadow_sigma=10",
+      "method": "single_bilateral",
+      "count": 4,
+      "mean_psnr_db": 10.75369659924228,
+      "mean_ssim": 0.9018760025501251,
+      "mean_latency_ms": 196.47298400013824,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.11639223206270631,
+      "mean_wer": 0.49733407444005273,
+      "mean_ocr_confidence": 0.9711170767053728
+    },
+    {
+      "scenario": "document_shadow_sigma=10",
+      "method": "single_nlm",
+      "count": 4,
+      "mean_psnr_db": 10.719496053738798,
+      "mean_ssim": 0.9118191301822662,
+      "mean_latency_ms": 611.1519770001905,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.18744043397382232,
+      "mean_wer": 0.7034852602108037,
+      "mean_ocr_confidence": 0.9582798880274509
+    },
+    {
+      "scenario": "document_shadow_sigma=10",
+      "method": "ablation_clahe_before",
+      "count": 4,
+      "mean_psnr_db": 19.99340652800085,
+      "mean_ssim": 0.9149386286735535,
+      "mean_latency_ms": 657.2368967481452,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.1301090868200235,
+      "mean_wer": 0.5739151021080369,
+      "mean_ocr_confidence": 0.9599833122699858
+    },
+    {
+      "scenario": "document_shadow_sigma=10",
+      "method": "ablation_illum_before_denoise",
+      "count": 4,
+      "mean_psnr_db": 15.778079738230147,
+      "mean_ssim": 0.9169547855854034,
+      "mean_latency_ms": 258.19023574968014,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.10136986301369863,
+      "mean_wer": 0.4232954545454546,
+      "mean_ocr_confidence": 0.9769655658980078
+    },
+    {
+      "scenario": "document_shadow_sigma=10",
+      "method": "adaptive_auto_v010",
+      "count": 4,
+      "mean_psnr_db": 10.782628364283964,
+      "mean_ssim": 0.8922738879919052,
+      "mean_latency_ms": 184.08683400048176,
+      "classification_accuracy": 1.0,
+      "sigma_mae": null,
+      "mean_cer": 0.10442785294470738,
+      "mean_wer": 0.45261034255599475,
+      "mean_ocr_confidence": 0.9762456674949448
+    },
+    {
+      "scenario": "document_shadow_sigma=10",
+      "method": "adaptive_auto_v020",
+      "count": 4,
+      "mean_psnr_db": 21.702239283112007,
+      "mean_ssim": 0.9485010653734207,
+      "mean_latency_ms": 260.84698575050425,
+      "classification_accuracy": 1.0,
+      "sigma_mae": null,
+      "mean_cer": 0.10426003642410325,
+      "mean_wer": 0.4559041501976284,
+      "mean_ocr_confidence": 0.9755224165046974
+    },
+    {
+      "scenario": "document_combo_p=0.03_sigma=10",
+      "method": "no_filter",
+      "count": 4,
+      "mean_psnr_db": 10.521565823593306,
+      "mean_ssim": 0.21689871698617935,
+      "mean_latency_ms": 0.0,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.14640416989854663,
+      "mean_wer": 0.6064105731225297,
+      "mean_ocr_confidence": 0.954342188022097
+    },
+    {
+      "scenario": "document_combo_p=0.03_sigma=10",
+      "method": "single_wiener",
+      "count": 4,
+      "mean_psnr_db": 10.63986930961352,
+      "mean_ssim": 0.37051478773355484,
+      "mean_latency_ms": 197.66391450048104,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.1580699338484799,
+      "mean_wer": 0.6192564229249012,
+      "mean_ocr_confidence": 0.9454314170144162
+    },
+    {
+      "scenario": "document_combo_p=0.03_sigma=10",
+      "method": "single_bilateral",
+      "count": 4,
+      "mean_psnr_db": 10.59975449097376,
+      "mean_ssim": 0.4221099093556404,
+      "mean_latency_ms": 193.24176000100124,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.16593805080570054,
+      "mean_wer": 0.6637228260869565,
+      "mean_ocr_confidence": 0.9320891764401533
+    },
+    {
+      "scenario": "document_combo_p=0.03_sigma=10",
+      "method": "single_nlm",
+      "count": 4,
+      "mean_psnr_db": 10.571170338587041,
+      "mean_ssim": 0.4399474263191223,
+      "mean_latency_ms": 588.0309012491125,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.16652793453181192,
+      "mean_wer": 0.7153635540184453,
+      "mean_ocr_confidence": 0.9272002686969587
+    },
+    {
+      "scenario": "document_combo_p=0.03_sigma=10",
+      "method": "ablation_clahe_before",
+      "count": 4,
+      "mean_psnr_db": 18.415677399204313,
+      "mean_ssim": 0.7154302895069122,
+      "mean_latency_ms": 443.21820974982984,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.10288334069818825,
+      "mean_wer": 0.4306344696969697,
+      "mean_ocr_confidence": 0.9740132937408141
+    },
+    {
+      "scenario": "document_combo_p=0.03_sigma=10",
+      "method": "ablation_reverse_gaussian_first",
+      "count": 4,
+      "mean_psnr_db": 20.225355030796436,
+      "mean_ssim": 0.9140518754720688,
+      "mean_latency_ms": 461.0952887496751,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.11286359283206018,
+      "mean_wer": 0.4528676712779974,
+      "mean_ocr_confidence": 0.9681988355931516
+    },
+    {
+      "scenario": "document_combo_p=0.03_sigma=10",
+      "method": "ablation_illum_before_denoise",
+      "count": 4,
+      "mean_psnr_db": 9.685899464528813,
+      "mean_ssim": 0.72458316385746,
+      "mean_latency_ms": 446.1876859995755,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.11205731049121453,
+      "mean_wer": 0.4632431653491436,
+      "mean_ocr_confidence": 0.980718693092914
+    },
+    {
+      "scenario": "document_combo_p=0.03_sigma=10",
+      "method": "adaptive_auto_v010",
+      "count": 4,
+      "mean_psnr_db": 11.23914939794981,
+      "mean_ssim": 0.7048637121915817,
+      "mean_latency_ms": 406.04403399902367,
+      "classification_accuracy": 1.0,
+      "sigma_mae": null,
+      "mean_cer": 0.11350661480738442,
+      "mean_wer": 0.4528676712779974,
+      "mean_ocr_confidence": 0.9822464385845294
+    },
+    {
+      "scenario": "document_combo_p=0.03_sigma=10",
+      "method": "adaptive_auto_v020",
+      "count": 4,
+      "mean_psnr_db": 18.939016917005254,
+      "mean_ssim": 0.7022188603878021,
+      "mean_latency_ms": 477.36290600005304,
+      "classification_accuracy": 1.0,
+      "sigma_mae": null,
+      "mean_cer": 0.10755423385500346,
+      "mean_wer": 0.44150403491436097,
+      "mean_ocr_confidence": 0.9797491223125186
+    },
+    {
+      "scenario": "document_combo_p=0.08_sigma=20",
+      "method": "no_filter",
+      "count": 4,
+      "mean_psnr_db": 9.49177892963851,
+      "mean_ssim": 0.09259302169084549,
+      "mean_latency_ms": 0.0,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.17819227132571483,
+      "mean_wer": 0.7047307312252965,
+      "mean_ocr_confidence": 0.9385536190484116
+    },
+    {
+      "scenario": "document_combo_p=0.08_sigma=20",
+      "method": "single_wiener",
+      "count": 4,
+      "mean_psnr_db": 10.058441402052306,
+      "mean_ssim": 0.15949906036257744,
+      "mean_latency_ms": 204.28629249909136,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.1761813273905259,
+      "mean_wer": 0.6349946475625824,
+      "mean_ocr_confidence": 0.9395219246996228
+    },
+    {
+      "scenario": "document_combo_p=0.08_sigma=20",
+      "method": "single_bilateral",
+      "count": 4,
+      "mean_psnr_db": 9.71566712471816,
+      "mean_ssim": 0.15203069895505905,
+      "mean_latency_ms": 196.77523225072946,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.2446041551647824,
+      "mean_wer": 0.6754364295125165,
+      "mean_ocr_confidence": 0.8954014299622459
+    },
+    {
+      "scenario": "document_combo_p=0.08_sigma=20",
+      "method": "single_nlm",
+      "count": 4,
+      "mean_psnr_db": 9.783956800397732,
+      "mean_ssim": 0.2080075815320015,
+      "mean_latency_ms": 551.7659687511696,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.24157805831935267,
+      "mean_wer": 0.7747241436100132,
+      "mean_ocr_confidence": 0.906815468581844
+    },
+    {
+      "scenario": "document_combo_p=0.08_sigma=20",
+      "method": "ablation_clahe_before",
+      "count": 4,
+      "mean_psnr_db": 18.943194390949362,
+      "mean_ssim": 0.8327475190162659,
+      "mean_latency_ms": 758.881629750249,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.19247219285808143,
+      "mean_wer": 0.6744482872200264,
+      "mean_ocr_confidence": 0.9313853367871325
+    },
+    {
+      "scenario": "document_combo_p=0.08_sigma=20",
+      "method": "ablation_reverse_gaussian_first",
+      "count": 4,
+      "mean_psnr_db": 14.312226115323638,
+      "mean_ssim": 0.39266055077314377,
+      "mean_latency_ms": 906.4782102504978,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.13850501837929646,
+      "mean_wer": 0.5587635869565217,
+      "mean_ocr_confidence": 0.9604176078508668
+    },
+    {
+      "scenario": "document_combo_p=0.08_sigma=20",
+      "method": "ablation_illum_before_denoise",
+      "count": 4,
+      "mean_psnr_db": 9.744501902198706,
+      "mean_ssim": 0.8495310246944427,
+      "mean_latency_ms": 703.5340462498425,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.15151012163788696,
+      "mean_wer": 0.6373208992094862,
+      "mean_ocr_confidence": 0.9543531636620437
+    },
+    {
+      "scenario": "document_combo_p=0.08_sigma=20",
+      "method": "adaptive_auto_v010",
+      "count": 4,
+      "mean_psnr_db": 11.317265236841742,
+      "mean_ssim": 0.8495073020458221,
+      "mean_latency_ms": 577.5353547505802,
+      "classification_accuracy": 1.0,
+      "sigma_mae": null,
+      "mean_cer": 0.13574108746127064,
+      "mean_wer": 0.5577754446640316,
+      "mean_ocr_confidence": 0.961281807577036
+    },
+    {
+      "scenario": "document_combo_p=0.08_sigma=20",
+      "method": "adaptive_auto_v020",
+      "count": 4,
+      "mean_psnr_db": 20.474094414310326,
+      "mean_ssim": 0.8809375166893005,
+      "mean_latency_ms": 621.6996194998501,
+      "classification_accuracy": 1.0,
+      "sigma_mae": null,
+      "mean_cer": 0.13718617416647297,
+      "mean_wer": 0.5577754446640316,
+      "mean_ocr_confidence": 0.9617599480226322
+    },
+    {
+      "scenario": "document_ocr_stress_p=0.15_sigma=25",
+      "method": "no_filter",
+      "count": 4,
+      "mean_psnr_db": 7.716944650130106,
+      "mean_ssim": 0.061914173886179924,
+      "mean_latency_ms": 0.0,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.33991655171370827,
+      "mean_wer": 0.8913969861660079,
+      "mean_ocr_confidence": 0.8327055669601173
+    },
+    {
+      "scenario": "document_ocr_stress_p=0.15_sigma=25",
+      "method": "single_wiener",
+      "count": 4,
+      "mean_psnr_db": 8.658899745083772,
+      "mean_ssim": 0.11410242319107056,
+      "mean_latency_ms": 215.70548325053096,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.286877345913065,
+      "mean_wer": 0.7880640645586298,
+      "mean_ocr_confidence": 0.886547920484108
+    },
+    {
+      "scenario": "document_ocr_stress_p=0.15_sigma=25",
+      "method": "single_bilateral",
+      "count": 4,
+      "mean_psnr_db": 7.931604584322643,
+      "mean_ssim": 0.07416614145040512,
+      "mean_latency_ms": 214.36667800026044,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.33484585214736506,
+      "mean_wer": 0.8848093708827405,
+      "mean_ocr_confidence": 0.8783521288510238
+    },
+    {
+      "scenario": "document_ocr_stress_p=0.15_sigma=25",
+      "method": "single_nlm",
+      "count": 4,
+      "mean_psnr_db": 7.912856335114633,
+      "mean_ssim": 0.14995814859867096,
+      "mean_latency_ms": 627.030231750723,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.5752624912946523,
+      "mean_wer": 0.9143610013175231,
+      "mean_ocr_confidence": 0.7991070681652461
+    },
+    {
+      "scenario": "document_ocr_stress_p=0.15_sigma=25",
+      "method": "ablation_clahe_before",
+      "count": 4,
+      "mean_psnr_db": 18.43579544396146,
+      "mean_ssim": 0.7309320867061615,
+      "mean_latency_ms": 756.0978902511124,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.24032093556402687,
+      "mean_wer": 0.7716876646903821,
+      "mean_ocr_confidence": 0.9043907291309294
+    },
+    {
+      "scenario": "document_ocr_stress_p=0.15_sigma=25",
+      "method": "ablation_reverse_gaussian_first",
+      "count": 4,
+      "mean_psnr_db": 12.348596267299062,
+      "mean_ssim": 0.23149339854717255,
+      "mean_latency_ms": 945.3029112510194,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.23109333186887665,
+      "mean_wer": 0.6655344202898551,
+      "mean_ocr_confidence": 0.9013982549016086
+    },
+    {
+      "scenario": "document_ocr_stress_p=0.15_sigma=25",
+      "method": "ablation_illum_before_denoise",
+      "count": 4,
+      "mean_psnr_db": 8.555554595504447,
+      "mean_ssim": 0.8252976387739182,
+      "mean_latency_ms": 754.382462248941,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.2159609978123563,
+      "mean_wer": 0.6832489295125165,
+      "mean_ocr_confidence": 0.9079404308993536
+    },
+    {
+      "scenario": "document_ocr_stress_p=0.15_sigma=25",
+      "method": "adaptive_auto_v010",
+      "count": 4,
+      "mean_psnr_db": 9.741153706330689,
+      "mean_ssim": 0.8501920849084854,
+      "mean_latency_ms": 749.504895249629,
+      "classification_accuracy": 1.0,
+      "sigma_mae": null,
+      "mean_cer": 0.1890384230136694,
+      "mean_wer": 0.6716485507246377,
+      "mean_ocr_confidence": 0.911783368028356
+    },
+    {
+      "scenario": "document_ocr_stress_p=0.15_sigma=25",
+      "method": "adaptive_auto_v020",
+      "count": 4,
+      "mean_psnr_db": 19.04139742020709,
+      "mean_ssim": 0.761315181851387,
+      "mean_latency_ms": 839.7981812495345,
+      "classification_accuracy": 1.0,
+      "sigma_mae": null,
+      "mean_cer": 0.18534196726241917,
+      "mean_wer": 0.6936244235836627,
+      "mean_ocr_confidence": 0.9193416435005849
+    },
+    {
+      "scenario": "document_burst_n=3_sigma=20",
+      "method": "no_filter",
+      "count": 4,
+      "mean_psnr_db": 9.099334336997574,
+      "mean_ssim": 0.1746634505689144,
+      "mean_latency_ms": 0.0,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.11000901013876781,
+      "mean_wer": 0.45665555006587616,
+      "mean_ocr_confidence": 0.9849811529452319
+    },
+    {
+      "scenario": "document_burst_n=3_sigma=20",
+      "method": "adaptive_auto_v010",
+      "count": 4,
+      "mean_psnr_db": 8.97491821339296,
+      "mean_ssim": 0.7971458286046982,
+      "mean_latency_ms": 264.0800285007572,
+      "classification_accuracy": 1.0,
+      "sigma_mae": null,
+      "mean_cer": 0.131514365197146,
+      "mean_wer": 0.6244750494071146,
+      "mean_ocr_confidence": 0.9582619507855281
+    },
+    {
+      "scenario": "document_burst_n=3_sigma=20",
+      "method": "adaptive_auto_v020",
+      "count": 4,
+      "mean_psnr_db": 16.179970040827378,
+      "mean_ssim": 0.7306718528270721,
+      "mean_latency_ms": 316.26396825140546,
+      "classification_accuracy": 1.0,
+      "sigma_mae": null,
+      "mean_cer": 0.12690730686453536,
+      "mean_wer": 0.5478940217391305,
+      "mean_ocr_confidence": 0.9576652591999162
+    },
+    {
+      "scenario": "document_burst_n=5_sigma=20",
+      "method": "no_filter",
+      "count": 4,
+      "mean_psnr_db": 9.097192013389403,
+      "mean_ssim": 0.17458582669496536,
+      "mean_latency_ms": 0.0,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.10839610691296137,
+      "mean_wer": 0.45665555006587616,
+      "mean_ocr_confidence": 0.9847822131432484
+    },
+    {
+      "scenario": "document_burst_n=5_sigma=20",
+      "method": "adaptive_auto_v010",
+      "count": 4,
+      "mean_psnr_db": 8.959363097548652,
+      "mean_ssim": 0.6568979173898697,
+      "mean_latency_ms": 347.04862475064147,
+      "classification_accuracy": 1.0,
+      "sigma_mae": null,
+      "mean_cer": 0.10298276623950509,
+      "mean_wer": 0.42305871212121215,
+      "mean_ocr_confidence": 0.9781525811140781
+    },
+    {
+      "scenario": "document_burst_n=5_sigma=20",
+      "method": "adaptive_auto_v020",
+      "count": 4,
+      "mean_psnr_db": 14.959771208035663,
+      "mean_ssim": 0.47300637513399124,
+      "mean_latency_ms": 382.4408519994904,
+      "classification_accuracy": 1.0,
+      "sigma_mae": null,
+      "mean_cer": 0.10298276623950509,
+      "mean_wer": 0.42305871212121215,
+      "mean_ocr_confidence": 0.9837251921206455
+    },
+    {
+      "scenario": "document_burst_n=7_sigma=20",
+      "method": "no_filter",
+      "count": 4,
+      "mean_psnr_db": 9.098749507178148,
+      "mean_ssim": 0.17476433888077736,
+      "mean_latency_ms": 0.0,
+      "classification_accuracy": null,
+      "sigma_mae": null,
+      "mean_cer": 0.11054805041769247,
+      "mean_wer": 0.4571496212121212,
+      "mean_ocr_confidence": 0.9865241124942192
+    },
+    {
+      "scenario": "document_burst_n=7_sigma=20",
+      "method": "adaptive_auto_v010",
+      "count": 4,
+      "mean_psnr_db": 9.004703358639476,
+      "mean_ssim": 0.6969229429960251,
+      "mean_latency_ms": 395.2386179998939,
+      "classification_accuracy": 1.0,
+      "sigma_mae": null,
+      "mean_cer": 0.10782147591692443,
+      "mean_wer": 0.42305871212121215,
+      "mean_ocr_confidence": 0.971641048266269
+    },
+    {
+      "scenario": "document_burst_n=7_sigma=20",
+      "method": "adaptive_auto_v020",
+      "count": 4,
+      "mean_psnr_db": 15.585940999868434,
+      "mean_ssim": 0.5233322381973267,
+      "mean_latency_ms": 449.4259337507174,
+      "classification_accuracy": 1.0,
+      "sigma_mae": null,
+      "mean_cer": 0.10630799823243481,
+      "mean_wer": 0.43087121212121215,
+      "mean_ocr_confidence": 0.9778840007012969
+    }
+  ]
+}
