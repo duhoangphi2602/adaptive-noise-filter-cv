@@ -24,6 +24,41 @@ _CLAHE_MODE_LABELS: dict[str, str] = {
     "off": "Off (Keep Original Contrast)",
     "on": "Always On (Force Contrast Boost)",
 }
+_BATCH_SNAPSHOT_KEYS: tuple[str, ...] = (
+    "batch_pdf_dpi",
+    "batch_perspective",
+    "batch_deskew",
+    "batch_illumination",
+    "batch_clahe_mode",
+    "batch_run_ocr",
+    "batch_ocr_profile",
+)
+
+
+def _hydrate_batch_snapshot() -> None:
+    snapshot = st.session_state.get("_batch_widget_snapshot")
+    if not isinstance(snapshot, dict):
+        return
+    for key in _BATCH_SNAPSHOT_KEYS:
+        if key in st.session_state or key not in snapshot:
+            continue
+        val = snapshot[key]
+        if key == "batch_pdf_dpi" and val not in _PDF_DPI_OPTIONS:
+            continue
+        if key == "batch_clahe_mode" and val not in ("auto", "off", "on"):
+            continue
+        if key == "batch_ocr_profile" and val not in _OCR_PROFILE_OPTIONS:
+            continue
+        st.session_state[key] = val
+
+
+def _save_batch_snapshot() -> None:
+    prev = st.session_state.get("_batch_widget_snapshot")
+    snapshot: dict[str, Any] = dict(prev) if isinstance(prev, dict) else {}
+    for key in _BATCH_SNAPSHOT_KEYS:
+        if key in st.session_state:
+            snapshot[key] = st.session_state[key]
+    st.session_state["_batch_widget_snapshot"] = snapshot
 
 
 def _build_batch_signature(
@@ -55,7 +90,7 @@ def _build_batch_signature(
 
 def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
     """Render Tab 4: Batch & Multi-Page PDF Processing."""
-    st.header("Batch & Multi-Page PDF")
+    st.header("Batch & Multi-Page PDF", anchor=False)
     st.caption(
         "Upload multiple document images and/or multi-page PDFs, denoise every page with "
         "optional perspective crop, deskew, illumination normalization, and batch OCR, "
@@ -65,6 +100,7 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
     pypdfium2_ok = is_pypdfium2_available()
     default_eval, default_ocr_err = get_ocr_evaluator()
     ocr_available = default_eval is not None
+    _hydrate_batch_snapshot()
     if not ocr_available:
         st.session_state["batch_run_ocr"] = False
 
@@ -169,8 +205,10 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
             help="Load all uploaded images/PDF pages, run adaptive denoising, and build exports.",
         )
 
+    _save_batch_snapshot()
+
     with results_col:
-        st.subheader("Batch Results & Exports")
+        st.subheader("Batch Results & Exports", anchor=False)
         if not uploaded_files:
             st.session_state.pop("batch_studio_results", None)
             st.info(
@@ -368,7 +406,7 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
         )
 
         st.divider()
-        st.subheader("Page Preview")
+        st.subheader("Page Preview", anchor=False)
         max_idx = len(stored_pages) - 1
         current_idx = int(st.session_state.get("batch_preview_idx", 0))
         if current_idx < 0 or current_idx > max_idx:

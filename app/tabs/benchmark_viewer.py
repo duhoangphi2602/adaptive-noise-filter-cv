@@ -58,7 +58,7 @@ def _default_fallback_source() -> str | None:
 
 
 def _render_ocr_language_section(ocr_by_lang: dict[str, Any]) -> None:
-    st.subheader("OCR Language Breakdown (EN vs VI)")
+    st.subheader("OCR Language Breakdown (EN vs VI)", anchor=False)
     st.caption(
         "Note: Default `ch_v4` (`PP-OCRv4 ch`) reads English Latin text accurately (`EN`) but "
         "often drops Vietnamese tone/vowel diacritics (`VI`). Select `vi_v6` (`PP-OCRv6 vi`) in "
@@ -116,7 +116,7 @@ def _render_takeaway_cards(report: dict[str, Any]) -> None:
         report.get("results", []),
         report.get("ocr_by_language"),
     )
-    st.subheader("Executive Takeaways")
+    st.subheader("Executive Takeaways", anchor=False)
     k1, k2, k3, k4 = st.columns([1.15, 1.15, 1.1, 0.9])
 
     psnr_method = takeaways.get("best_psnr_method")
@@ -161,6 +161,13 @@ def _render_benchmark_visualizations(
     ocr_by_language: dict[str, Any] | None = None,
 ) -> None:
     """Render benchmark filter controls, Plotly comparison chart, OCR breakdown, and table."""
+    frag_snap = st.session_state.get("_bench_fragment_snapshot")
+    if isinstance(frag_snap, dict):
+        if "bench_group" not in st.session_state and frag_snap.get("bench_group") in _SCENARIO_GROUPS:
+            st.session_state["bench_group"] = frag_snap["bench_group"]
+        if "bench_metric" not in st.session_state and frag_snap.get("bench_metric") in _METRIC_OPTIONS:
+            st.session_state["bench_metric"] = frag_snap["bench_metric"]
+
     f1, f2 = st.columns(2)
     selected_group = f1.selectbox(
         "Scenario Group",
@@ -178,6 +185,10 @@ def _render_benchmark_visualizations(
         key="bench_metric",
         help="Select the image-quality, latency, or OCR accuracy metric to plot.",
     )
+    st.session_state["_bench_fragment_snapshot"] = {
+        "bench_group": selected_group,
+        "bench_metric": selected_metric,
+    }
 
     filtered = filter_benchmark_results(results, selected_group)
     if not filtered:
@@ -212,7 +223,7 @@ def _render_benchmark_visualizations(
     if isinstance(ocr_by_language, dict) and ocr_by_language:
         _render_ocr_language_section(ocr_by_language)
 
-    st.subheader(f"Results Table ({len(filtered)} rows)")
+    st.subheader(f"Results Table ({len(filtered)} rows)", anchor=False)
     st.dataframe(
         filtered,
         width="stretch",
@@ -236,7 +247,7 @@ def _render_benchmark_visualizations(
 
 def render(config_path: str = "configs/default.yaml") -> None:
     """Render Tab 3: Benchmark & Ablation Viewer."""
-    st.header("Benchmark & Ablation Viewer")
+    st.header("Benchmark & Ablation Viewer", anchor=False)
     st.caption(
         "Compare adaptive restoration (`v0.2.0`) against single fixed filters and ablations "
         "using the bundled verified report, local outputs, an uploaded JSON, or a live quick run."
@@ -244,6 +255,15 @@ def render(config_path: str = "configs/default.yaml") -> None:
 
     ocr_evaluator, ocr_err = get_ocr_evaluator()
     ocr_available = ocr_evaluator is not None
+    bench_snap = st.session_state.get("_bench_widget_snapshot")
+    if isinstance(bench_snap, dict):
+        if "bench_run_with_ocr" not in st.session_state and "bench_run_with_ocr" in bench_snap:
+            st.session_state["bench_run_with_ocr"] = bool(bench_snap["bench_run_with_ocr"])
+        if (
+            "bench_ocr_profile" not in st.session_state
+            and bench_snap.get("bench_ocr_profile") in ("ch_v4", "vi_v6")
+        ):
+            st.session_state["bench_ocr_profile"] = bench_snap["bench_ocr_profile"]
     if not ocr_available:
         st.session_state["bench_run_with_ocr"] = False
 
@@ -290,6 +310,11 @@ def render(config_path: str = "configs/default.yaml") -> None:
             width="stretch",
             help="Execute a quick synthetic benchmark in a temporary directory without altering repo files.",
         )
+
+    st.session_state["_bench_widget_snapshot"] = {
+        "bench_run_with_ocr": bool(run_with_ocr),
+        "bench_ocr_profile": selected_bench_profile,
+    }
 
     if run_quick_clicked:
         with st.spinner("Running quick synthetic benchmark in temporary workspace..."):

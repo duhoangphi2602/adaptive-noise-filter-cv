@@ -25,6 +25,51 @@ _CLAHE_MODE_LABELS: dict[str, str] = {
     "off": "Off (Keep Original Contrast)",
     "on": "Always On (Force Contrast Boost)",
 }
+_BURST_SNAPSHOT_KEYS: tuple[str, ...] = (
+    "burst_preset",
+    "burst_source",
+    "burst_sample_label",
+    "burst_num_frames",
+    "burst_sigma",
+    "burst_max_shift",
+    "burst_brightness",
+    "burst_seed",
+    "burst_illumination",
+    "burst_clahe_mode",
+)
+
+
+def _hydrate_burst_snapshot(
+    presets: dict[str, dict[str, Any]],
+    catalog: list[dict[str, Any]],
+) -> None:
+    snapshot = st.session_state.get("_burst_widget_snapshot")
+    if not isinstance(snapshot, dict):
+        return
+    valid_labels = {item["label"] for item in catalog}
+    for key in _BURST_SNAPSHOT_KEYS:
+        if key in st.session_state or key not in snapshot:
+            continue
+        val = snapshot[key]
+        if key == "burst_preset" and val not in presets:
+            continue
+        if key == "burst_source" and val not in (
+            "Synthetic Burst Generator",
+            "Upload Frames (3–7)",
+        ):
+            continue
+        if key == "burst_sample_label" and (not valid_labels or val not in valid_labels):
+            continue
+        st.session_state[key] = val
+
+
+def _save_burst_snapshot() -> None:
+    prev = st.session_state.get("_burst_widget_snapshot")
+    snapshot: dict[str, Any] = dict(prev) if isinstance(prev, dict) else {}
+    for key in _BURST_SNAPSHOT_KEYS:
+        if key in st.session_state:
+            snapshot[key] = st.session_state[key]
+    st.session_state["_burst_widget_snapshot"] = snapshot
 
 
 def _apply_burst_preset(preset_name: str, presets: dict[str, dict[str, Any]]) -> None:
@@ -91,13 +136,15 @@ def _sync_burst_preset_state(presets: dict[str, dict[str, Any]]) -> None:
 
 def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
     """Render Tab 2: Burst Document Lab."""
-    st.header("Burst Document Lab")
+    st.header("Burst Document Lab", anchor=False)
     st.caption(
         "Simulate or upload a burst of 3–7 hand-held frames: multi-frame alignment averages out "
         "random sensor noise and sharpens text before illumination normalization and CLAHE."
     )
 
     presets = get_burst_presets()
+    catalog = load_sample_catalog()
+    _hydrate_burst_snapshot(presets, catalog)
     _sync_burst_preset_state(presets)
 
     controls_col, preview_col = st.columns([1.0, 1.45])
@@ -137,7 +184,6 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
         )
 
         if burst_source == "Synthetic Burst Generator":
-            catalog = load_sample_catalog()
             base_upload = st.file_uploader(
                 "Optional Base Image Override",
                 type=["png", "jpg", "jpeg", "bmp", "webp", "tif", "tiff"],
@@ -296,6 +342,8 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
                 """
             )
 
+    _save_burst_snapshot()
+
     if preview_notice_kind is None and frames:
         ref_shape = frames[0].shape
         for idx, frame in enumerate(frames[1:], start=1):
@@ -318,7 +366,7 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
 
     if preview_notice_kind is not None or not frames:
         with preview_col:
-            st.subheader("3-Column Burst Comparison")
+            st.subheader("3-Column Burst Comparison", anchor=False)
             if preview_notice_kind == "error":
                 st.error(preview_notice_msg)
             elif preview_notice_kind == "warning":
@@ -328,7 +376,7 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
         return
 
     with preview_col:
-        st.subheader("3-Column Burst Comparison")
+        st.subheader("3-Column Burst Comparison", anchor=False)
         if truncated_warning:
             st.warning(truncated_warning)
         if len(frames) < 3:
