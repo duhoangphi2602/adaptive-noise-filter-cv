@@ -17,7 +17,7 @@ def render_split_comparison(
     """Render an interactive Before/After split-comparison slider frame."""
     after_rgb = to_display_rgb(after_img)
     h, w = after_rgb.shape[:2]
-    computed_height = max(260, min(int(max_height), round(720.0 * (h / max(1, w))) + 46))
+    computed_height = max(260, min(int(max_height), round(720.0 * (h / max(1, w))) + 4))
 
     html_str = build_split_comparison_html(
         before_img,

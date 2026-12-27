@@ -646,13 +646,12 @@ def build_split_comparison_html(
     max-width: 100%;
     display: flex;
     flex-direction: column;
-    gap: 8px;
   }}
   .split-stage {{
     position: relative;
     width: 100%;
     aspect-ratio: {w} / {h};
-    max-height: calc(100vh - 46px);
+    max-height: 100vh;
     overflow: hidden;
     border-radius: 8px;
     border: 1px solid rgba(148, 163, 184, 0.35);
@@ -661,6 +660,10 @@ def build_split_comparison_html(
     touch-action: none;
     cursor: ew-resize;
     --split: {init_pct:.2f}%;
+  }}
+  .split-stage:focus-visible {{
+    outline: 2px solid #00dcff;
+    outline-offset: -2px;
   }}
   .split-stage img {{
     position: absolute;
@@ -716,48 +719,31 @@ def build_split_comparison_html(
   }}
   .split-badge-left {{ left: 10px; }}
   .split-badge-right {{ right: 10px; }}
-  .split-controls {{
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 12px;
-    color: #64748b;
-  }}
-  .split-controls input[type="range"] {{
-    flex: 1;
-    accent-color: #0284c7;
-    cursor: pointer;
-  }}
 </style>
 </head>
 <body>
 <div class="split-wrap">
-  <div class="split-stage" id="split-stage">
+  <div class="split-stage" id="split-stage" tabindex="0" role="slider"
+       aria-label="Before and After split position percentage"
+       aria-valuemin="0" aria-valuemax="100" aria-valuenow="{init_pct:.0f}">
     <img src="data:image/png;base64,{after_b64}" alt="{safe_after}" />
     <img class="split-before" src="data:image/png;base64,{before_b64}" alt="{safe_before}" />
     <div class="split-divider"><div class="split-handle">&harr;</div></div>
     <span class="split-badge split-badge-left">{safe_before}</span>
     <span class="split-badge split-badge-right">{safe_after}</span>
   </div>
-  <div class="split-controls">
-    <span>0%</span>
-    <input id="split-range" type="range" min="0" max="100" step="0.5" value="{init_pct:.1f}"
-           aria-label="Before and After split position percentage" />
-    <span id="split-pct">{init_pct:.0f}%</span>
-  </div>
 </div>
 <script>
   (function () {{
     var stage = document.getElementById("split-stage");
-    var range = document.getElementById("split-range");
-    var pctLabel = document.getElementById("split-pct");
     var dragging = false;
+    var currentPct = {init_pct:.2f};
 
     function setSplit(pct) {{
       var clamped = Math.max(0, Math.min(100, Number(pct)));
+      currentPct = clamped;
       stage.style.setProperty("--split", clamped.toFixed(2) + "%");
-      range.value = clamped.toFixed(1);
-      pctLabel.textContent = Math.round(clamped) + "%";
+      stage.setAttribute("aria-valuenow", String(Math.round(clamped)));
     }}
 
     function updateFromClientX(clientX) {{
@@ -778,7 +764,21 @@ def build_split_comparison_html(
     }});
     stage.addEventListener("pointerup", function () {{ dragging = false; }});
     stage.addEventListener("pointercancel", function () {{ dragging = false; }});
-    range.addEventListener("input", function (e) {{ setSplit(e.target.value); }});
+    stage.addEventListener("keydown", function (e) {{
+      if (e.key === "ArrowLeft") {{
+        e.preventDefault();
+        setSplit(currentPct - 2);
+      }} else if (e.key === "ArrowRight") {{
+        e.preventDefault();
+        setSplit(currentPct + 2);
+      }} else if (e.key === "Home") {{
+        e.preventDefault();
+        setSplit(0);
+      }} else if (e.key === "End") {{
+        e.preventDefault();
+        setSplit(100);
+      }}
+    }});
     setSplit({init_pct:.2f});
   }})();
 </script>
