@@ -25,7 +25,7 @@ def render_loupe_panel(
     source_token: str | None = None,
 ) -> None:
     """Render synchronized 2x/4x nearest-neighbor magnifier loupe for Before vs After."""
-    st.subheader("Pixel-Accurate Magnifier Loupe")
+    st.subheader("Pixel-Accurate Magnifier Loupe", anchor=False)
     st.caption(
         "Inspect nearest-neighbor zoomed pixels side-by-side; jump to text or paper regions "
         "or scrub the ROI sliders."
@@ -38,6 +38,13 @@ def render_loupe_panel(
     prev_patch_key = f"{key_prefix}_loupe_prev_patch"
     focus_mode_key = f"{key_prefix}_loupe_focus_mode"
     token_state_key = f"{key_prefix}_loupe_last_source_token"
+    snapshot_key = f"_{key_prefix}_loupe_snapshot"
+
+    snapshot = st.session_state.get(snapshot_key)
+    if isinstance(snapshot, dict):
+        for k in (x_key, y_key, patch_key, zoom_key):
+            if k not in st.session_state and k in snapshot:
+                st.session_state[k] = snapshot[k]
 
     focus_funcs = {
         "auto": find_text_focus_roi,
@@ -195,3 +202,9 @@ def render_loupe_panel(
         caption=f"After ({zoom_scale}x, {patch_px}px patch) · {effective_crop_px}px view",
         width="stretch",
     )
+    st.session_state[snapshot_key] = {
+        x_key: int(x_pct),
+        y_key: int(y_pct),
+        patch_key: int(patch_px),
+        zoom_key: int(zoom_scale),
+    }
