@@ -18,7 +18,7 @@ Thư mục này chứa tài liệu **hướng dẫn demo trực tiếp, danh m�
 | **1** | `Document Studio & X-Ray` | [`tab1-document-studio-xray.md`](tab1-document-studio-xray.md) · [`tab1-document-studio-xray.docx`](tab1-document-studio-xray.docx) | **Sẵn sàng** (**10 ảnh infographic** chú thích tiếng Việt chi tiết từng nút/tác động, gồm mở bung 7-step Overrides `3C` & đối chứng `ch_v4` vs `vi_v6` `7B`, bản Word `.docx`) |
 | **2** | `Burst Document Lab` | [`tab2-burst-document-lab.md`](tab2-burst-document-lab.md) · [`tab2-burst-document-lab.docx`](tab2-burst-document-lab.docx) | **Sẵn sàng** (**7 ảnh infographic** chú thích tiếng Việt chi tiết từng nút/tác động, 5 Frames / 7 Frames / Fallback `<3`, Loupe 4x, OCR giảm nửa CER/WER, bản Word `.docx`) |
 | **3** | `Benchmark & Ablation Viewer` | [`tab3-benchmark-ablation-viewer.md`](tab3-benchmark-ablation-viewer.md) · [`tab3-benchmark-ablation-viewer.docx`](tab3-benchmark-ablation-viewer.docx) | **Sẵn sàng** (**8 ảnh infographic** chú thích tiếng Việt chi tiết từng nút/tác động, All Scenarios/Burst/Shadow filters, EN vs VI breakdown, Live Quick Benchmark, 2 edge cases null OCR & JSON lỗi, bản Word `.docx`) |
-| **4** | `Batch & Multi-Page PDF` | `tab4-batch-multipage-pdf.md` | Dự kiến |
+| **4** | `Batch & Multi-Page PDF` | [`tab4-batch-multipage-pdf.md`](tab4-batch-multipage-pdf.md) · [`tab4-batch-multipage-pdf.docx`](tab4-batch-multipage-pdf.docx) | **Sẵn sàng** (**8 ảnh infographic** chú thích tiếng Việt chi tiết từng nút/tác động, lô hỗn hợp PDF 2 trang + ảnh VI, đối chứng `ch_v4` vs `vi_v6`, Signature Guard, edge case PDF hỏng, bản Word `.docx`) |
 
 ---
 
