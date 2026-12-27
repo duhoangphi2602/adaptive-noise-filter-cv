@@ -1,15 +1,212 @@
 from __future__ import annotations
 
+import copy
 import difflib
+import hashlib
+import os
 import re
+import tempfile
 import unicodedata
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import cv2
 import numpy as np
 
 _WHITESPACE_RE = re.compile(r"\s+")
+
+OCR_MODEL_PROFILES: dict[str, dict[str, Any]] = {
+    "ch_v4": {
+        "label": "Default (PP-OCRv4 ch — EN/ZH)",
+        "description": "Bundled RapidOCR PP-OCRv4 recognition model (English & Chinese; no download).",
+        "filename": None,
+        "url": None,
+        "sha256": None,
+        "size_bytes": None,
+        "min_bytes": None,
+    },
+    "vi_v6": {
+        "label": "Vietnamese Diacritics (PP-OCRv6 vi)",
+        "description": (
+            "PP-OCRv6 Vietnamese/Latin recognition ONNX model with full diacritic support (~21 MB)."
+        ),
+        "filename": "rec_vi.onnx",
+        "url": "https://huggingface.co/antialberteinstein/PP-OCRv6-small-rec-vi/resolve/main/rec_vi.onnx",
+        "sha256": "1494d0e5b66ff958851e89d228a8813ae2214a42f6d7594e5b2b695678853c54",
+        "size_bytes": 21261117,
+        "min_bytes": 1_000_000,
+    },
+}
+
+_OCR_PROFILE_ALIASES: dict[str, str] = {
+    "default": "ch_v4",
+    "ch": "ch_v4",
+    "vi": "vi_v6",
+}
+
+
+def normalize_ocr_profile(model_profile: str) -> str:
+    """Normalize OCR profile name or alias to canonical profile key."""
+    if not isinstance(model_profile, str):
+        raise TypeError(f"model_profile must be a string, got {type(model_profile).__name__}")
+    key = model_profile.strip().lower()
+    key = _OCR_PROFILE_ALIASES.get(key, key)
+    if key not in OCR_MODEL_PROFILES:
+        valid = ", ".join(sorted(OCR_MODEL_PROFILES))
+        raise ValueError(f"Unknown OCR model profile {model_profile!r}. Expected one of: {valid}")
+    return key
+
+
+def get_available_ocr_profiles() -> dict[str, dict[str, Any]]:
+    """Return a deep copy of supported OCR model profile metadata."""
+    return copy.deepcopy(OCR_MODEL_PROFILES)
+
+
+def _resolve_cache_dir(model_cache_dir: str | Path | None) -> Path:
+    if model_cache_dir is not None:
+        return Path(model_cache_dir)
+    env_dir = os.environ.get("NOISE_FILTER_CV_OCR_CACHE_DIR", "").strip()
+    if env_dir:
+        return Path(env_dir)
+    return Path.home() / ".cache" / "noise_filter_cv" / "ocr_models"
+
+
+def _sha256_file(path: Path) -> str:
+    hasher = hashlib.sha256()
+    with path.open("rb") as fh:
+        while True:
+            chunk = fh.read(1024 * 1024)
+            if not chunk:
+                break
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def _download_ocr_model(
+    url: str,
+    dest_path: Path,
+    *,
+    expected_sha256: str,
+    min_bytes: int = 1_000_000,
+    timeout: float = 60.0,
+) -> None:
+    """Download OCR model atomically via temp file with size and SHA-256 verification."""
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            dir=dest_path.parent,
+            prefix=f".{dest_path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as tmp_file:
+            tmp_path = Path(tmp_file.name)
+            hasher = hashlib.sha256()
+            total_bytes = 0
+            req = urllib.request.Request(
+                url,
+                headers={"User-Agent": "noise-filter-cv/0.3"},
+            )
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                while True:
+                    chunk = resp.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    tmp_file.write(chunk)
+                    hasher.update(chunk)
+                    total_bytes += len(chunk)
+
+        if total_bytes < min_bytes:
+            raise RuntimeError(
+                f"Downloaded OCR model from {url} is unexpectedly small "
+                f"({total_bytes} bytes < {min_bytes} bytes). "
+                "Use model_profile='ch_v4' or pass rec_model_path=/path/to/rec_vi.onnx."
+            )
+        actual_sha256 = hasher.hexdigest()
+        if actual_sha256 != expected_sha256:
+            raise RuntimeError(
+                f"SHA-256 verification failed for downloaded OCR model from {url}: "
+                f"expected {expected_sha256}, got {actual_sha256}. "
+                "Use model_profile='ch_v4' or pass rec_model_path=/path/to/rec_vi.onnx."
+            )
+        os.replace(tmp_path, dest_path)
+        tmp_path = None
+    except (urllib.error.URLError, OSError, TimeoutError) as exc:
+        raise RuntimeError(
+            f"Failed to download OCR model from {url}: {exc}. "
+            "Use model_profile='ch_v4' or pass rec_model_path=/path/to/rec_vi.onnx."
+        ) from exc
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+
+
+def resolve_ocr_model_paths(
+    model_profile: str = "ch_v4",
+    *,
+    rec_model_path: str | Path | None = None,
+    rec_keys_path: str | Path | None = None,
+    model_cache_dir: str | Path | None = None,
+    auto_download: bool = True,
+) -> tuple[Path | None, Path | None]:
+    """Resolve recognition model and optional dictionary paths for the requested profile."""
+    profile_key = normalize_ocr_profile(model_profile)
+
+    if rec_model_path is not None:
+        model_path = Path(rec_model_path)
+        if not model_path.is_file():
+            raise FileNotFoundError(f"Explicit rec_model_path does not exist: {model_path}")
+        keys_path = Path(rec_keys_path) if rec_keys_path is not None else None
+        if keys_path is not None and not keys_path.is_file():
+            raise FileNotFoundError(f"Explicit rec_keys_path does not exist: {keys_path}")
+        return model_path, keys_path
+
+    if rec_keys_path is not None:
+        keys_path = Path(rec_keys_path)
+        if not keys_path.is_file():
+            raise FileNotFoundError(f"Explicit rec_keys_path does not exist: {keys_path}")
+    else:
+        keys_path = None
+
+    if profile_key == "ch_v4":
+        return None, keys_path
+
+    meta = OCR_MODEL_PROFILES[profile_key]
+    filename = str(meta["filename"])
+    expected_sha256 = str(meta["sha256"])
+    min_bytes = int(meta["min_bytes"])
+    url = str(meta["url"])
+
+    cache_dir = _resolve_cache_dir(model_cache_dir)
+    target_path = cache_dir / filename
+
+    if target_path.is_file():
+        size_ok = target_path.stat().st_size >= min_bytes
+        hash_ok = _sha256_file(target_path) == expected_sha256 if size_ok else False
+        if size_ok and hash_ok:
+            return target_path, keys_path
+        if not auto_download:
+            raise RuntimeError(
+                f"Cached OCR model at '{target_path}' failed SHA-256 verification. "
+                "Delete the corrupted file, set auto_download=True, or fall back to "
+                "model_profile='ch_v4'."
+            )
+    elif not auto_download:
+        raise FileNotFoundError(
+            f"OCR model '{target_path}' not found in cache and auto_download=False. "
+            f"Download {filename} or pass rec_model_path=..., or use model_profile='ch_v4'."
+        )
+
+    _download_ocr_model(
+        url,
+        target_path,
+        expected_sha256=expected_sha256,
+        min_bytes=min_bytes,
+    )
+    return target_path, keys_path
 
 
 @dataclass(frozen=True)
@@ -150,7 +347,16 @@ def _sort_boxes_reading_order(boxes: list[dict[str, Any]]) -> list[dict[str, Any
 class OcrEvaluator:
     """Lazy-loading wrapper around RapidOCR ONNX for document denoising evaluation."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        model_profile: str = "ch_v4",
+        *,
+        rec_model_path: str | Path | None = None,
+        rec_keys_path: str | Path | None = None,
+        model_cache_dir: str | Path | None = None,
+        auto_download: bool = True,
+    ) -> None:
+        self.model_profile = normalize_ocr_profile(model_profile)
         try:
             from rapidocr_onnxruntime import RapidOCR
         except ImportError as exc:
@@ -158,7 +364,20 @@ class OcrEvaluator:
                 "Optional dependency 'rapidocr-onnxruntime' is not installed. "
                 "Run: uv sync --extra ocr"
             ) from exc
-        self._engine = RapidOCR()
+
+        resolved_model, resolved_keys = resolve_ocr_model_paths(
+            self.model_profile,
+            rec_model_path=rec_model_path,
+            rec_keys_path=rec_keys_path,
+            model_cache_dir=model_cache_dir,
+            auto_download=auto_download,
+        )
+        engine_kwargs: dict[str, Any] = {}
+        if resolved_model is not None:
+            engine_kwargs["rec_model_path"] = str(resolved_model)
+        if resolved_keys is not None:
+            engine_kwargs["rec_keys_path"] = str(resolved_keys)
+        self._engine = RapidOCR(**engine_kwargs)
 
     def run_ocr(self, image: np.ndarray) -> tuple[str, float, list[dict[str, Any]]]:
         """Run OCR on a uint8 or float32 [0, 1] image.

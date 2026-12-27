@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 
+import numpy as np
 import streamlit as st
 
 from app.utils import explain_pipeline_stages, overlay_sp_mask, to_display_rgb
@@ -10,7 +11,9 @@ from noise_filter_cv import PipelineResult
 _INTERMEDIATE_LABELS: dict[str, str] = {
     "input": "1. Input",
     "burst_merged": "2. Burst Merged",
+    "perspective_corrected": "2a. Perspective Corrected",
     "adaptive_median": "3. Adaptive Median (M1)",
+    "deskewed": "2b. Deskewed",
     "gaussian_denoised": "4. Gaussian Denoised",
     "illumination_normalized": "5. Illumination Norm (M2)",
     "clahe": "6. CLAHE (M3)",
@@ -73,6 +76,7 @@ def render_xray_panel(
                 )
 
     intermediates = result.intermediates or {"final": result.image}
+    sp_target_key = "perspective_corrected" if "perspective_corrected" in intermediates else "input"
     items = list(intermediates.items())
 
     cols_per_row = 3
@@ -81,7 +85,12 @@ def render_xray_panel(
         cols = st.columns(cols_per_row)
         for col, (stage_key, stage_img) in zip(cols, row_items):
             label = _INTERMEDIATE_LABELS.get(stage_key, stage_key)
-            if stage_key == "input" and show_sp_overlay and result.sp_mask is not None:
+            if (
+                stage_key == sp_target_key
+                and show_sp_overlay
+                and result.sp_mask is not None
+                and np.asarray(stage_img).shape[:2] == result.sp_mask.shape[:2]
+            ):
                 display_img = overlay_sp_mask(
                     stage_img,
                     result.sp_mask,
@@ -93,7 +102,7 @@ def render_xray_panel(
             else:
                 display_img = to_display_rgb(stage_img)
                 caption = label
-            col.image(display_img, caption=caption, use_container_width=True)
+            col.image(display_img, caption=caption, width="stretch")
 
     if result.telemetry is not None:
         with st.expander("Pipeline Telemetry (JSON)", expanded=False):

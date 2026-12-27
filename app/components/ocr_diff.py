@@ -10,7 +10,14 @@ import streamlit as st
 from app.components.export_bar import render_ocr_export_bar
 from app.state import get_ocr_evaluator
 from app.utils import render_ocr_diff_html
-from noise_filter_cv.metrics.ocr_eval import compute_cer, compute_wer, diff_ocr_texts
+from noise_filter_cv.metrics.ocr_eval import (
+    compute_cer,
+    compute_wer,
+    diff_ocr_texts,
+    get_available_ocr_profiles,
+)
+
+_OCR_PROFILE_OPTIONS = ["ch_v4", "vi_v6"]
 
 _EVALUATOR_TOKENS: weakref.WeakKeyDictionary[Any, int] = weakref.WeakKeyDictionary()
 _EVALUATOR_TOKEN_COUNTER = itertools.count(1)
@@ -32,13 +39,14 @@ def _run_cached_ocr(
     image_bytes: bytes,
     shape: tuple[int, ...],
     dtype_str: str,
+    model_profile: str,
     evaluator_id: int,
     evaluator_type: str,
     evaluator_token: int,
     _evaluator: Any,
 ) -> tuple[str, float, list[dict[str, Any]]]:
-    """Run OCR on a reconstructed writable array, keyed by image bytes and evaluator identity."""
-    _ = (evaluator_id, evaluator_type, evaluator_token)
+    """Run OCR on a reconstructed writable array, keyed by image, profile, and evaluator."""
+    _ = (model_profile, evaluator_id, evaluator_type, evaluator_token)
     img = np.frombuffer(image_bytes, dtype=np.dtype(dtype_str)).reshape(shape).copy()
     return _evaluator.run_ocr(img)
 
@@ -46,12 +54,15 @@ def _run_cached_ocr(
 def _run_ocr_for_image(
     evaluator: Any,
     image: np.ndarray,
+    *,
+    model_profile: str = "ch_v4",
 ) -> tuple[str, float, list[dict[str, Any]]]:
     arr = np.ascontiguousarray(image)
     return _run_cached_ocr(
         arr.tobytes(),
         arr.shape,
         str(arr.dtype),
+        str(model_profile),
         id(evaluator),
         f"{type(evaluator).__module__}.{type(evaluator).__qualname__}",
         _get_evaluator_token(evaluator),
@@ -75,14 +86,36 @@ def render_ocr_diff_panel(
     """Render Before vs After OCR confidence, optional CER/WER, and token diff."""
     st.subheader(f"OCR Comparison & Token Diff ({before_label} vs {after_label})")
 
-    evaluator, err_msg = get_ocr_evaluator()
+    profiles = get_available_ocr_profiles()
+    selected_profile = str(
+        st.selectbox(
+            "OCR Model Profile",
+            options=_OCR_PROFILE_OPTIONS,
+            index=0,
+            format_func=lambda opt: str(profiles.get(opt, {}).get("label", opt)),
+            key=f"{key_prefix}_model_profile",
+            help=(
+                "Use default PP-OCRv4 (EN/ZH) or switch to PP-OCRv6 vi for "
+                "diacritic-accurate Vietnamese document OCR (auto-downloads ~21 MB once)."
+            ),
+        )
+    )
+
+    if selected_profile == "ch_v4":
+        evaluator, err_msg = get_ocr_evaluator()
+    else:
+        evaluator, err_msg = get_ocr_evaluator(model_profile=selected_profile)
     if evaluator is None:
         st.warning(err_msg or "OCR evaluator is unavailable.")
         return
 
     try:
-        before_text, before_conf, before_boxes = _run_ocr_for_image(evaluator, before_img)
-        after_text, after_conf, after_boxes = _run_ocr_for_image(evaluator, after_img)
+        before_text, before_conf, before_boxes = _run_ocr_for_image(
+            evaluator, before_img, model_profile=selected_profile
+        )
+        after_text, after_conf, after_boxes = _run_ocr_for_image(
+            evaluator, after_img, model_profile=selected_profile
+        )
     except (OSError, RuntimeError, ValueError) as exc:  # pragma: no cover - defensive runtime guard
         st.error(f"OCR execution failed: {exc}")
         return

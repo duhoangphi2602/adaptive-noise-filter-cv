@@ -200,6 +200,8 @@ pydeck==0.9.4
     # via streamlit
 pyparsing==3.3.3
     # via matplotlib
+pypdfium2==5.16.1
+    # via noise-filter-cv
 pyreadline3==3.8.1 ; python_full_version < '3.11' and sys_platform == 'win32'
     # via humanfriendly
 python-dateutil==3.0.0 ; python_full_version < '3.11'

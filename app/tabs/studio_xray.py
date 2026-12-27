@@ -9,6 +9,7 @@ import streamlit as st
 from app.components.export_bar import render_image_export_bar
 from app.components.loupe import render_loupe_panel
 from app.components.ocr_diff import render_ocr_diff_panel
+from app.components.split_compare import render_split_comparison
 from app.components.xray_viewer import render_xray_panel
 from app.state import run_pipeline_with_ui_settings
 from app.utils import (
@@ -24,6 +25,8 @@ from app.utils import (
 from noise_filter_cv import AdaptiveNoiseFilterPipeline
 
 _STUDIO_STEPS: tuple[str, ...] = (
+    "perspective",
+    "deskew",
     "adaptive_median",
     "gaussian",
     "illumination",
@@ -154,6 +157,16 @@ def _on_auto_restore_change() -> None:
             st.session_state[f"studio_step_{step}"] = "Off"
 
 
+def _on_quick_perspective_change() -> None:
+    val = bool(st.session_state.get("studio_quick_perspective", False))
+    st.session_state["studio_step_perspective"] = "Force On" if val else "Auto"
+
+
+def _on_quick_deskew_change() -> None:
+    val = bool(st.session_state.get("studio_quick_deskew", False))
+    st.session_state["studio_step_deskew"] = "Force On" if val else "Auto"
+
+
 def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
     """Render Tab 1: Document Studio & X-Ray."""
     st.header("Document Studio & X-Ray")
@@ -189,7 +202,7 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
         reset_col.button(
             "Reset to Preset",
             key="studio_reset_preset",
-            use_container_width=True,
+            width="stretch",
             help="Restore all sliders and adaptive pipeline controls to the active preset.",
         )
 
@@ -325,12 +338,45 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
             help="Highlight detected impulse pixels in magenta directly on the Hero Before image.",
         )
 
+        st.session_state["studio_quick_perspective"] = (
+            st.session_state.get("studio_step_perspective") == "Force On"
+        )
+        st.session_state["studio_quick_deskew"] = (
+            st.session_state.get("studio_step_deskew") == "Force On"
+        )
+        geo_c1, geo_c2 = st.columns(2)
+        geo_c1.toggle(
+            "Perspective Crop",
+            key="studio_quick_perspective",
+            on_change=_on_quick_perspective_change,
+            help="Detect 4-corner document contour and rectify perspective (Force On vs Auto).",
+        )
+        geo_c2.toggle(
+            "Deskew (±15°)",
+            key="studio_quick_deskew",
+            on_change=_on_quick_deskew_change,
+            help="Estimate and straighten tilted document text lines (Force On vs Auto).",
+        )
+
         with st.expander("Advanced Per-Step Overrides (Ablation)", expanded=False):
             st.caption(
                 "`Auto` lets the adaptive detector decide; `Force On` always runs the stage; "
                 "`Off` skips the stage."
             )
             step_options = ["Auto", "Force On", "Off"]
+            s0a, s0b = st.columns(2)
+            s0a.selectbox(
+                "0a. Perspective Correction",
+                options=step_options,
+                key="studio_step_perspective",
+                help="4-corner document contour rectification before noise detection.",
+            )
+            s0b.selectbox(
+                "0b. Document Deskew",
+                options=step_options,
+                key="studio_step_deskew",
+                help="Classical DIP skew correction (±15°) after impulse removal.",
+            )
             s1, s2 = st.columns(2)
             s1.selectbox(
                 "1. Adaptive Median (M1)",
@@ -428,7 +474,13 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
                 f"({result.latency_ms:.1f} ms)."
             )
 
-        if bool(show_sp_overlay) and result.sp_mask is not None:
+        degraded_shape_2d = np.asarray(degraded_img).shape[:2]
+        result_shape_2d = np.asarray(result.image).shape[:2]
+        sp_mask_shape_matches = (
+            result.sp_mask is not None and degraded_shape_2d == result.sp_mask.shape[:2]
+        )
+
+        if bool(show_sp_overlay) and result.sp_mask is not None and sp_mask_shape_matches:
             hero_before = overlay_sp_mask(
                 degraded_img,
                 result.sp_mask,
@@ -440,14 +492,59 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
         else:
             hero_before = to_display_rgb(degraded_img)
             before_caption = "Before (Input)"
+            if bool(show_sp_overlay) and result.sp_mask is not None and not sp_mask_shape_matches:
+                st.caption(
+                    "Perspective crop altered frame dimensions; S&P mask overlay is attached to "
+                    "`2a. Perspective Corrected` in Pipeline X-Ray below."
+                )
 
-        hero_b, hero_a = st.columns(2)
-        hero_b.image(hero_before, caption=before_caption, use_container_width=True)
-        hero_a.image(
-            to_display_rgb(result.image),
-            caption="After (Restored)",
-            use_container_width=True,
+        if degraded_shape_2d != result_shape_2d:
+            aligned_before = (result.intermediates or {}).get("perspective_corrected", degraded_img)
+            if (
+                bool(show_sp_overlay)
+                and result.sp_mask is not None
+                and np.asarray(aligned_before).shape[:2] == result.sp_mask.shape[:2]
+            ):
+                split_before = overlay_sp_mask(
+                    aligned_before,
+                    result.sp_mask,
+                    alpha=0.5,
+                    color=(255, 0, 128),
+                )
+                flagged_px = int(np.sum(np.asarray(result.sp_mask, dtype=bool)))
+                split_before_label = f"Before (Perspective Crop — S&P mask: {flagged_px} px)"
+            else:
+                split_before = to_display_rgb(aligned_before)
+                split_before_label = "Before (Perspective Crop)"
+        else:
+            aligned_before = degraded_img
+            split_before = hero_before
+            split_before_label = before_caption
+
+        view_mode = st.segmented_control(
+            "Hero View",
+            options=["Side-by-Side", "Split Comparison"],
+            default="Side-by-Side",
+            selection_mode="single",
+            required=True,
+            key="studio_hero_view_mode",
+            label_visibility="collapsed",
         )
+        if view_mode == "Split Comparison":
+            render_split_comparison(
+                split_before,
+                result.image,
+                before_label=split_before_label,
+                after_label="After (Restored)",
+            )
+        else:
+            hero_b, hero_a = st.columns(2)
+            hero_b.image(hero_before, caption=before_caption, width="stretch")
+            hero_a.image(
+                to_display_rgb(result.image),
+                caption="After (Restored)",
+                width="stretch",
+            )
         render_image_export_bar(
             result.image,
             filename_stem="restored_document",
@@ -456,7 +553,7 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
 
     st.divider()
     render_loupe_panel(
-        degraded_img,
+        aligned_before,
         result.image,
         key_prefix="studio",
         source_token=source_token,

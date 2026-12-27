@@ -1,13 +1,13 @@
 # Kiến trúc Hệ thống (`docs/architecture.md`)
 
-Tài liệu này mô tả kiến trúc kỹ thuật, luồng dữ liệu end-to-end, quy ước biểu diễn dữ liệu và các quyết định thiết kế cốt lõi của `noise-filter-cv` (**v0.2.0 — Document Denoising & X-Ray Studio for OCR**, tương thích ngược 100% với v0.1.0).
+Tài liệu này mô tả kiến trúc kỹ thuật, luồng dữ liệu end-to-end, quy ước biểu diễn dữ liệu và các quyết định thiết kế cốt lõi của `noise-filter-cv` (**v0.3.0 — Document Denoising, Geometry & X-Ray Studio for OCR**, tương thích ngược 100% với v0.1.0 và v0.2.0).
 
 > [!NOTE]
 > **Ghi chú nguồn lý thuyết (`AGENTS.md`):** Slide môn Xử lý ảnh không được lưu trong repo local này. Các công thức chuẩn được đối chiếu theo tài liệu chính thức của OpenCV / SciPy / scikit-image; các ngưỡng thực nghiệm cần kiểm chứng lại với slide môn học được đánh dấu `[NEED-COURSE-CHECK]`.
 
 ---
 
-## 1. Luồng dữ liệu End-to-End (v0.2.0)
+## 1. Luồng dữ liệu End-to-End (v0.3.0)
 
 ```mermaid
 flowchart TD
@@ -18,14 +18,25 @@ flowchart TD
     D -- "Đủ keypoint/inliers" --> E["Temporal Averaging / Fusion"]
     D -- "Thất bại (quá nhiễu)" --> D2["Fallback: Phase Correlation / Template Matching"]
     D2 --> E
-    E --> F["M1: NoiseClassifier (Document-Safe S&P + Flat-Patch σ̂ + Brightness/Contrast Stats)"]
+    E --> P0{"Perspective Correction enabled? (mặc định: false)"}
 
-    C -- "Không (Single Frame)" --> F
+    C -- "Không (Single Frame)" --> P0
+
+    P0 -- "Có + tìm thấy 4 góc" --> P1["correct_perspective: Homography + INTER_CUBIC"]
+    P0 -- "Không / Fallback" --> F
+    P1 --> F["M1: NoiseClassifier (Document-Safe S&P + Flat-Patch σ̂ + Brightness/Contrast Stats)"]
 
     F --> G{"Có Salt & Pepper (đã lọc nét chữ)?"}
-    G -- "Có" --> H["Adaptive Median Filter (diệt đốm xung)"]
-    H --> I["Ước lượng lại σ̂ trên ảnh sau S&P"]
-    G -- "Không" --> J{"σ̂ >= min_sigma (4.0) hoặc override?"}
+    G -- "Có" --> H["Adaptive Median Filter (diệt đốm xung trước khi xoay)"]
+    G -- "Không" --> K0{"Deskew enabled? (mặc định: false)"}
+    H --> K0
+
+    K0 -- "Có + |angle| >= min_angle_deg" --> K1["deskew_document (±15°, INTER_CUBIC, điền biên trung vị)"]
+    K0 -- "Không" --> I0{"adaptive_median hoặc deskew đã chạy?"}
+    K1 --> I0
+
+    I0 -- "Có" --> I["Ước lượng lại σ̂ trên ảnh sạch xung & đã căn thẳng"]
+    I0 -- "Không" --> J{"σ̂ >= min_sigma (4.0) hoặc override?"}
     I --> J
 
     J -- "Có" --> K["Gaussian Router (auto theo σ̂ hoặc ép: wiener / bilateral / nlm)"]
@@ -38,6 +49,7 @@ flowchart TD
     N --> O
 
     O -- "Có" --> P["apply_clahe (trên kênh L của LAB nếu ảnh BGR)"]
+    M -- "Không" --> Q{"Sharpening enabled?"}
     O -- "Không" --> Q{"Sharpening enabled?"}
     P --> Q
 
@@ -58,8 +70,8 @@ flowchart TD
    - Ghi nhận `orig_dtype` (`uint8` hoặc `float32`) và `has_singleton_channel`.
    - Nếu đầu vào là `uint8` (`[0, 255]`), chuẩn hóa về `float32` trong đoạn `[0.0, 1.0]` (chia `255.0`). Nếu đã là `float32`, kiểm tra và đảm bảo nằm trong `[0.0, 1.0]` (nếu max > `1.0 + 1e-5` thì chia `255.0`).
 2. **Xử lý nội bộ trên `float32 [0, 1]`:**
-   - Các thuật toán tính toán liên tục (Wavelet MAD, Wiener, Unsharp Mask, Burst Averaging, **Illumination Normalization M2**) chạy trực tiếp trên `float32 [0, 1]`.
-   - Một số hàm OpenCV yêu cầu `uint8` (ví dụ `cv2.createCLAHE().apply`, `cv2.fastNlMeansDenoisingColored`, `ORB.detectAndCompute`) được wrapper cục bộ có kiểm soát (`np.clip(np.rint(img * 255.0), 0, 255).astype(np.uint8)`), sau đó đưa kết quả về `float32 [0, 1]`.
+   - Các thuật toán tính toán liên tục (Wavelet MAD, Wiener, Unsharp Mask, Burst Averaging, **Illumination Normalization M2**, **Perspective/Deskew Geometry v0.3.0**) chạy trực tiếp trên `float32 [0, 1]`.
+   - Một số hàm OpenCV yêu cầu `uint8` (ví dụ `cv2.createCLAHE().apply`, `cv2.fastNlMeansDenoisingColored`, `ORB.detectAndCompute`, mặt nạ Otsu/Canny trong `geometry.py`) được chuyển đổi cục bộ có kiểm soát (`np.clip(np.rint(img * 255.0), 0, 255).astype(np.uint8)`), sau đó biến đổi warp/kết quả luôn thực hiện trên `float32 [0, 1]`.
 3. **Chuẩn hóa ngưỡng cấu hình:**
    - Các ngưỡng trong [`configs/default.yaml`](../configs/default.yaml) biểu diễn theo thang 8-bit (`0–255`), ví dụ `extreme_low: 5`, `extreme_high: 250`, `median_diff_threshold: 40`, `min_sigma: 4.0`, `threshold: 2`, `auto_brightness_threshold: 110.0`, `auto_contrast_threshold: 40.0`.
    - Khi tính toán trên `float32 [0, 1]`, từng module tự quy đổi ngưỡng chia cho `255.0` (hoặc tính trên bản copy thang `[0, 255]`) để giữ nguyên ngữ nghĩa cấu hình.
@@ -71,12 +83,17 @@ flowchart TD
 
 ## 3. Các quyết định kiến trúc trọng yếu
 
-### 3.1. Xử lý nhiễu hỗn hợp theo thứ tự tuần tự
-- **Vấn đề:** Nếu ảnh vừa có Salt & Pepper vừa có Gaussian mà chạy bộ lọc Gaussian (Wiener/Bilateral/NLM) trước, các điểm xung cực trị (0 hoặc 255) sẽ bị nội suy lan sang pixel lân cận thành vết mờ khó sửa.
-- **Giải pháp:**
-  1. `NoiseClassifier` đánh giá độc lập cả khả năng có Salt & Pepper lẫn mức Gaussian $\hat{\sigma}$.
-  2. Nếu phát hiện Salt & Pepper, luôn chạy **Adaptive Median** trước.
-  3. Sau khi loại đốm xung, ước lượng lại $\hat{\sigma}$ để tránh nhiễu xung làm phồng giá trị $\hat{\sigma}$ ban đầu, rồi mới định tuyến sang bộ lọc Gaussian phù hợp.
+### 3.1. Xử lý nhiễu hỗn hợp & Hình học theo thứ tự tuần tự
+- **Vấn đề:** Nếu ảnh vừa có Salt & Pepper vừa có Gaussian hoặc bị xoay nghiêng/chụp lệch góc:
+  1. Nếu chạy bộ lọc Gaussian hoặc nội suy xoay `INTER_CUBIC` (`deskew_document`) **trước** Adaptive Median, các điểm xung cực trị (`0`/`255`) sẽ bị nhòe lan thành mảng lớn khó loại bỏ.
+  2. Nếu chạy `NoiseClassifier` **trước** cắt phối cảnh (`correct_perspective`), phần nền bàn tối/sáng bao quanh trang giấy sẽ làm sai lệch ước lượng $\hat{\sigma}$ và thống kê độ sáng.
+- **Giải pháp (`v0.3.0`):**
+  1. `correct_perspective` (khi bật) chạy **trước** `NoiseClassifier` để cắt gọn trang tài liệu (nếu không tìm thấy tứ giác 4 góc rõ ràng thì fallback giữ nguyên ảnh).
+  2. `NoiseClassifier` đánh giá độc lập cả khả năng có Salt & Pepper lẫn mức Gaussian $\hat{\sigma}$.
+  3. Nếu phát hiện Salt & Pepper, luôn chạy **Adaptive Median** trước.
+  4. `deskew_document` (khi bật) chạy **sau** Adaptive Median để xoay ảnh đã sạch nhiễu xung.
+  5. Sau khi loại đốm xung hoặc xoay căn thẳng (`amf_active or deskew_applied`), ước lượng lại $\hat{\sigma}$ rồi mới định tuyến sang bộ lọc Gaussian phù hợp.
+- **Mặc định an toàn:** Cả `preprocessing.perspective.enabled` lẫn `preprocessing.deskew.enabled` đều mặc định `false` trong `configs/default.yaml` để giữ nguyên 100% hành vi v0.1.0/v0.2.0 khi không kích hoạt tường minh.
 
 ### 3.2. Phân loại an toàn cho tài liệu (`M1 — Document-Safe Classifier`)
 - **Vấn đề trên ảnh tài liệu/OCR:**
@@ -110,7 +127,8 @@ flowchart TD
   2. Thử **Feature-based Alignment** (`ORB` + `BFMatcher` + `RANSAC Homography`).
   3. Nếu số lượng match/inliers không đủ ngưỡng an toàn do ảnh quá nhiễu hoặc ít chi tiết, tự động fallback sang **Phase Correlation** (`cv2.phaseCorrelate` + cửa sổ Hanning — hiệu quả với dịch chuyển tịnh tiến dưới nhiễu nặng) hoặc **Template Matching** (`cv2.matchTemplate`) trước khi thực hiện Image Averaging.
 
-### 3.7. Tách lớp Optional Extras (`M4 [ocr]` & `M5 [demo]`)
+### 3.7. Tách lớp Optional Extras (`[ocr]` & `[demo]`) và Multi-Profile OCR (`v0.3.0`)
 - Lõi `src/noise_filter_cv/` chỉ phụ thuộc các thư viện xử lý ảnh khoa học (`numpy`, `opencv-python-headless`, `scipy`, `scikit-image`, `matplotlib`, `pyyaml`, `tqdm`).
-- Đánh giá OCR (`rapidocr-onnxruntime`) nằm trong optional extra `[ocr]` và giao diện Demo Studio (`streamlit`, `plotly`, `pillow`) nằm trong optional extra `[demo]`.
+- Đánh giá OCR (`rapidocr-onnxruntime`) nằm trong optional extra `[ocr]`, hỗ trợ chọn profile **`ch_v4`** (`PP-OCRv4 ch` đóng gói sẵn, mặc định) hoặc **`vi_v6`** (`PP-OCRv6 vi` tải lười & xác thực SHA-256 cho dấu tiếng Việt).
+- Giao diện Demo Studio (`streamlit`, `plotly`, `pillow`, `python-docx`, `openpyxl`, `pypdfium2`) nằm trong optional extra `[demo]`, với các module thuần Python (`app/utils.py`, `app/export_utils.py`) giữ **lazy import** đối với `pypdfium2`, `python-docx`, và `openpyxl`.
 - Thư mục `app/` chỉ gọi public API từ `noise_filter_cv`; tuyệt đối không để `src/noise_filter_cv/` import ngược từ `app/` hay top-level import gói `[ocr]`/`[demo]`.

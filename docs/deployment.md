@@ -35,12 +35,15 @@ git merge --no-ff main
 ```
 
 Nếu có conflict tại `pyproject.toml`, `uv.lock` hoặc `requirements.txt`:
-- Giữ lại 4 gói `[ocr]` + `[demo]` trong `[project.dependencies]` của `pyproject.toml` trên nhánh `deploy/streamlit-cloud`:
+- Giữ lại đầy đủ các gói `[ocr]` + `[demo]` (`v0.3.0`) trong `[project.dependencies]` của `pyproject.toml` trên nhánh `deploy/streamlit-cloud`:
   ```toml
   "rapidocr-onnxruntime>=1.3.0",
-  "streamlit>=1.38.0",
+  "streamlit>=1.50.0",
   "plotly>=5.22.0",
   "pillow>=10.0.0",
+  "python-docx>=1.1.0",
+  "openpyxl>=3.1.0",
+  "pypdfium2>=4.30.0",
   ```
 - **Không** xóa các nhóm `[project.optional-dependencies]` (`dev`, `ocr`, `demo`).
 
@@ -73,7 +76,7 @@ Streamlit Community Cloud theo dõi nhánh `deploy/streamlit-cloud` và sẽ t�
 | `packages.txt` | Cài các thư viện hệ thống `libgl1` và `libglib2.0-0` qua `apt` để `opencv-python` (kéo theo bởi `rapidocr-onnxruntime`) chạy được trên container Linux headless. |
 | `.streamlit/config.toml` | Đặt `[server] headless = true` và `[browser] gatherUsageStats = false` cho runtime server không có trình duyệt. |
 | `requirements-cloud.txt` | Bản export đầy đủ (`core + [ocr] + [demo]`) từ `uv.lock` lưu trên `main` để tham khảo/tái lập môi trường Cloud mà không làm phình `requirements.txt` lõi của `main`. |
-| `app/main.py` | Entrypoint của Streamlit Community Cloud; tự động thêm thư mục gốc và `src/` vào `sys.path` rồi render 3 tab (việc tự động sinh ảnh mẫu khi `data/raw/` hoặc `data/raw/documents/` trống do `app/utils.py` gọi `ensure_sample_raw_images` / `ensure_sample_document_images`). |
+| `app/main.py` | Entrypoint của Streamlit Community Cloud (`v0.3.0`); tự động thêm thư mục gốc và `src/` vào `sys.path` rồi render 4 tab (**Document Studio & X-Ray**, **Burst Document Lab**, **Benchmark & Ablation Viewer**, **Batch & Multi-Page PDF**); tự động sinh ảnh mẫu qua `app/utils.py` khi `data/raw/` hoặc `data/raw/documents/` trống. |
 
 ---
 
@@ -81,7 +84,7 @@ Streamlit Community Cloud theo dõi nhánh `deploy/streamlit-cloud` và sẽ t�
 
 ### Tại sao `pyproject.toml` + `uv.lock` được ưu tiên hơn `requirements.txt`?
 - Streamlit Community Cloud phát hiện và ưu tiên cài đặt theo `pyproject.toml` + `uv.lock` bằng `uv` thay vì chỉ đọc `requirements.txt`.
-- Nếu `pyproject.toml` chỉ chứa core dependencies mà bỏ `[ocr]` / `[demo]` ở optional extras, môi trường Cloud sẽ **không cài** `streamlit`, `plotly`, `pillow` và `rapidocr-onnxruntime` dù `requirements.txt` có liệt kê chúng.
+- Nếu `pyproject.toml` chỉ chứa core dependencies mà bỏ `[ocr]` / `[demo]` ở optional extras, môi trường Cloud sẽ **không cài** `streamlit`, `plotly`, `pillow`, `python-docx`, `openpyxl`, `pypdfium2`, và `rapidocr-onnxruntime` dù `requirements.txt` có liệt kê chúng.
 - Đó là lý do nhánh `deploy/streamlit-cloud` phải khai báo trực tiếp `[ocr]` và `[demo]` trong `[project.dependencies]` của `pyproject.toml` và cập nhật lại `uv.lock` + `requirements.txt`.
 
 ### Tại sao phải chọn Python `3.12` (không chọn `3.14`)?
@@ -93,14 +96,15 @@ Streamlit Community Cloud theo dõi nhánh `deploy/streamlit-cloud` và sẽ t�
 ## 5. Checklist Release (`vX.Y.Z`)
 
 1. Tạo nhánh release từ `main` (ví dụ `git checkout -b release/vX.Y.Z`).
-2. Cập nhật `version = "X.Y.Z"` trong `pyproject.toml` (và ghi chú phiên bản trong `README.md` nếu cần).
-3. Chạy `uv lock` (không `--upgrade`) để đồng bộ version trong `uv.lock` (nếu dependency thay đổi, cập nhật thêm `requirements-cloud.txt` bằng `uv export --no-hashes --no-emit-project --no-dev --extra ocr --extra demo -o requirements-cloud.txt`).
+2. Cập nhật `version = "X.Y.Z"` trong `pyproject.toml` và `__version__ = "X.Y.Z"` trong `src/noise_filter_cv/__init__.py` (cùng `CHANGELOG.md` / `README.md` nếu cần).
+3. Chạy `uv lock` (không `--upgrade`) để đồng bộ version trong `uv.lock`, sau đó export lại `requirements.txt`, `requirements-dev.txt`, và `requirements-cloud.txt` (`uv export --no-hashes --no-emit-project --no-dev --extra ocr --extra demo -o requirements-cloud.txt`).
 4. Chạy **Local CI Parity** đầy đủ trong `.venv/`:
    ```bash
    uv lock --check
    uv export --no-hashes --no-emit-project --no-dev -o requirements.txt
    uv export --no-hashes --no-emit-project --extra dev -o requirements-dev.txt
-   git diff --exit-code requirements.txt requirements-dev.txt
+   uv export --no-hashes --no-emit-project --no-dev --extra ocr --extra demo -o requirements-cloud.txt
+   git diff --exit-code requirements.txt requirements-dev.txt requirements-cloud.txt
    uv run ruff check src/ tests/ app/
    uv run pytest -v --cov=noise_filter_cv --cov-report=term-missing --cov-fail-under=85
    uv run python -m noise_filter_cv.pipeline --help
@@ -116,7 +120,7 @@ Streamlit Community Cloud theo dõi nhánh `deploy/streamlit-cloud` và sẽ t�
    git push origin main --follow-tags
    ```
 8. Đồng bộ `main` → `deploy/streamlit-cloud` theo mục 2 và push `deploy/streamlit-cloud`.
-9. Kiểm tra trực tiếp ứng dụng live tại `https://ocr-filter-studio.streamlit.app/`: mở đủ 3 tab (**Document Studio & X-Ray**, **Burst Document Lab**, **Benchmark & Ablation Viewer**), chạy thử một ảnh mẫu và xác nhận OCR/X-Ray hoạt động không lỗi.
+9. Kiểm tra trực tiếp ứng dụng live tại `https://ocr-filter-studio.streamlit.app/` (`v0.3.0`): mở đủ 4 tab (**Document Studio & X-Ray**, **Burst Document Lab**, **Benchmark & Ablation Viewer**, **Batch & Multi-Page PDF**), chạy thử ảnh mẫu / batch PDF và xác nhận OCR/X-Ray/Loupe/Split hoạt động không lỗi.
 
 ---
 

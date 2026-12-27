@@ -617,3 +617,73 @@ def test_run_benchmark_with_mocked_ocr_populates_language_breakdown(
     assert "### Vietnamese Documents (VI)" in ocr_section
     assert "0.9400" in ocr_section
     assert "0.7200" in ocr_section
+    assert loaded["ocr_profile"] == "ch_v4"
+
+
+def test_benchmark_cli_ocr_profile_vi_v6_propagation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raw_dir, doc_dir = _create_mini_raw_and_doc_dirs(tmp_path)
+    out_dir = tmp_path / "outputs_vi"
+    config_path = Path(__file__).resolve().parents[1] / "configs" / "default.yaml"
+
+    init_calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+
+    class SpyOcrEvaluator:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            init_calls.append((args, kwargs))
+
+        def evaluate(self, image: np.ndarray, ground_truth: str) -> OcrEvaluationResult:
+            pred = ground_truth.strip()
+            return OcrEvaluationResult(
+                predicted_text=pred,
+                ground_truth=ground_truth,
+                cer=0.0,
+                wer=0.0,
+                mean_confidence=0.95,
+                num_boxes=1,
+                boxes=[],
+            )
+
+    import noise_filter_cv.metrics.ocr_eval as ocr_eval_mod
+
+    monkeypatch.setattr(ocr_eval_mod, "OcrEvaluator", SpyOcrEvaluator)
+    monkeypatch.setattr(benchmark_mod, "_get_ocr_engine_version", lambda: "rapidocr-onnxruntime==mock")
+
+    exit_code = benchmark_mod.main(
+        [
+            "--raw-dir",
+            str(raw_dir),
+            "--doc-dir",
+            str(doc_dir),
+            "--output-dir",
+            str(out_dir),
+            "--config",
+            str(config_path),
+            "--quick",
+            "--with-ocr",
+            "--ocr-profile",
+            "vi_v6",
+        ]
+    )
+    assert exit_code == 0
+    assert init_calls == [((), {"model_profile": "vi_v6"})]
+
+    loaded = json.loads((out_dir / "benchmark_report.json").read_text(encoding="utf-8"))
+    assert loaded["ocr_profile"] == "vi_v6"
+    md_text = (out_dir / "benchmark_report.md").read_text(encoding="utf-8")
+    assert "**OCR Profile:** `vi_v6`" in md_text
+    assert loaded["ocr_by_language"]["vi"]["summary_by_method"]["adaptive_auto_v020"]["mean_cer"] == pytest.approx(0.0)
+
+    # Without OCR, ocr_profile is recorded as None
+    out_no_ocr = tmp_path / "outputs_no_ocr"
+    rep_no_ocr = run_benchmark(
+        raw_dir=raw_dir,
+        doc_dir=doc_dir,
+        output_dir=out_no_ocr,
+        config_path=config_path,
+        seed=42,
+        quick=True,
+        with_ocr=False,
+    )
+    assert rep_no_ocr["ocr_profile"] is None

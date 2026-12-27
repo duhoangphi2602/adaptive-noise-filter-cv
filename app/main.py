@@ -13,14 +13,14 @@ for _path in (_SRC_ROOT, _REPO_ROOT):
         sys.path.insert(0, _path_str)
 
 from app.state import get_pipeline
-from app.tabs import benchmark_viewer, burst_lab, studio_xray
+from app.tabs import batch_studio, benchmark_viewer, burst_lab, studio_xray
 from app.utils import discover_config_files
 
 
 def main() -> None:
     """Entrypoint for Document Denoising & X-Ray Studio."""
     st.set_page_config(
-        page_title="Document Denoising & X-Ray Studio (v0.2.0)",
+        page_title="Document Denoising & X-Ray Studio (v0.3.0)",
         page_icon="🔬",
         layout="wide",
     )
@@ -94,12 +94,14 @@ def main() -> None:
         )
         st.caption(
             "Adaptive Noise Classification & Filtering Pipeline — "
-            "Document Denoising & X-Ray Studio (`v0.2.0`)."
+            "Document Denoising & X-Ray Studio (`v0.3.0`)."
         )
         st.divider()
         st.subheader("Quick Guide & Pipeline Legend")
         st.markdown(
             """
+            - **Perspective & Deskew (opt-in):** 4-corner homography crop and ±15° classical DIP
+              skew straightening (`enabled: false` by default).
             - **M1 · Adaptive Median + Stroke Guard:** Removes Salt & Pepper impulses while
               protecting thin text strokes and diacritics.
             - **Gaussian Denoiser (`auto`):** Routes to `wiener`, `bilateral`, or `nlm` based on
@@ -113,9 +115,10 @@ def main() -> None:
             """
         )
         st.info(
-            "**EN vs VI OCR Note:** The default `rapidocr-onnxruntime` (`PP-OCRv4 ch`) engine "
-            "reads English/numeric Latin text (`EN`) accurately, while Vietnamese tone/vowel "
-            "diacritics (`VI`) may be dropped. Use `EN` metrics to judge OCR recovery."
+            "**EN vs VI OCR Note:** The default `ch_v4` (`PP-OCRv4 ch`) engine reads English/Latin "
+            "text (`EN`) accurately, while Vietnamese tone/vowel diacritics (`VI`) may be dropped. "
+            "Switch the **OCR Model Profile** selector to `vi_v6` (`PP-OCRv6 vi`) for "
+            "diacritic-accurate Vietnamese document recognition."
         )
 
     pipeline = get_pipeline(selected_config)
@@ -128,7 +131,7 @@ def main() -> None:
             <strong>What this studio does:</strong> Automatically classifies impulse, Gaussian, and
             shadow degradations on scans or photos, restores readable text without washing out clean
             pages, and lets you inspect every filter stage, 4x pixel crop, and OCR diff live.
-            <span style="opacity:0.8;">Supported inputs: PNG, JPG, JPEG, BMP, WEBP, TIFF.</span>
+            <span style="opacity:0.8;">Supported inputs: PNG, JPG, JPEG, BMP, WEBP, TIFF, PDF.</span>
           </p>
           <div class="studio-workflow-steps">
             <div class="studio-workflow-step">
@@ -149,11 +152,12 @@ def main() -> None:
         """,
         unsafe_allow_html=True,
     )
-    tab1, tab2, tab3 = st.tabs(
+    tab1, tab2, tab3, tab4 = st.tabs(
         [
             "Document Studio & X-Ray",
             "Burst Document Lab",
             "Benchmark & Ablation Viewer",
+            "Batch & Multi-Page PDF",
         ]
     )
 
@@ -163,6 +167,8 @@ def main() -> None:
         burst_lab.render(pipeline)
     with tab3:
         benchmark_viewer.render(config_path=selected_config)
+    with tab4:
+        batch_studio.render(pipeline)
 
 
 if __name__ == "__main__":
