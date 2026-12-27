@@ -7,6 +7,7 @@ from typing import Any
 import numpy as np
 import streamlit as st
 
+from app.components.export_bar import render_ocr_export_bar
 from app.state import get_ocr_evaluator
 from app.utils import render_ocr_diff_html
 from noise_filter_cv.metrics.ocr_eval import compute_cer, compute_wer, diff_ocr_texts
@@ -65,6 +66,11 @@ def render_ocr_diff_panel(
     ground_truth: str = "",
     before_label: str = "Input",
     after_label: str = "Final",
+    detected_noises: list[str] | None = None,
+    applied_filters: list[str] | None = None,
+    latency_ms: float | None = None,
+    filename_stem: str = "ocr_result",
+    key_prefix: str = "ocr",
 ) -> None:
     """Render Before vs After OCR confidence, optional CER/WER, and token diff."""
     st.subheader(f"OCR Comparison & Token Diff ({before_label} vs {after_label})")
@@ -83,6 +89,10 @@ def render_ocr_diff_panel(
 
     conf_delta = after_conf - before_conf
     gt_clean = ground_truth.strip()
+    cer_before: float | None = None
+    cer_after: float | None = None
+    wer_before: float | None = None
+    wer_after: float | None = None
 
     if gt_clean:
         cer_before = compute_cer(gt_clean, before_text)
@@ -133,6 +143,24 @@ def render_ocr_diff_panel(
         unsafe_allow_html=True,
     )
     st.markdown(render_ocr_diff_html(diff_tokens), unsafe_allow_html=True)
+
+    render_ocr_export_bar(
+        after_text=after_text,
+        before_text=before_text,
+        before_conf=before_conf,
+        after_conf=after_conf,
+        cer_before=cer_before,
+        cer_after=cer_after,
+        wer_before=wer_before,
+        wer_after=wer_after,
+        detected_noises=detected_noises,
+        applied_filters=applied_filters,
+        latency_ms=latency_ms,
+        restored_image=after_img,
+        title=f"OCR Restoration Report ({before_label} vs {after_label})",
+        filename_stem=filename_stem,
+        key_prefix=key_prefix,
+    )
 
     with st.expander("Recognized Text Details", expanded=False):
         tc1, tc2 = st.columns(2)

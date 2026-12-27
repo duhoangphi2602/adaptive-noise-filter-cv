@@ -615,3 +615,151 @@ def test_format_benchmark_value(value: object, decimals: int, expected: str) -> 
 def test_format_benchmark_value_invalid_decimals() -> None:
     with pytest.raises(ValueError, match="decimals"):
         format_benchmark_value(1.5, decimals=-1)
+
+
+def test_export_utils_import_isolation() -> None:
+    """app/export_utils.py must not import streamlit, plotly, docx, or openpyxl at top level."""
+    export_path = Path(__file__).resolve().parents[1] / "app" / "export_utils.py"
+    tree = ast.parse(export_path.read_text(encoding="utf-8"), filename=str(export_path))
+    forbidden = {"streamlit", "plotly", "docx", "openpyxl"}
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                assert alias.name.split(".")[0] not in forbidden
+        elif isinstance(node, ast.ImportFrom) and node.module is not None:
+            assert node.module.split(".")[0] not in forbidden
+
+
+def test_export_utils_image_markdown_csv_json() -> None:
+    import json
+
+    from app.export_utils import (
+        build_benchmark_csv_bytes,
+        build_benchmark_json_bytes,
+        build_ocr_markdown_report,
+        encode_image_jpg,
+        encode_image_pdf,
+        encode_image_png,
+    )
+
+    img = np.full((64, 80, 3), 230, dtype=np.uint8)
+    img[16:40, 20:60] = (20, 40, 200)
+
+    png_bytes = encode_image_png(img)
+    jpg_bytes = encode_image_jpg(img, quality=90)
+    pdf_bytes = encode_image_pdf(img, resolution=150.0)
+    assert png_bytes.startswith(b"\x89PNG")
+    assert jpg_bytes.startswith(b"\xff\xd8\xff")
+    assert pdf_bytes.startswith(b"%PDF")
+
+    md = build_ocr_markdown_report(
+        title="Studio OCR Test",
+        after_text="INVOICE TOTAL $125.00",
+        before_text="INV0ICE T0TAL $125.00",
+        before_conf=0.72,
+        after_conf=0.96,
+        cer_before=0.10,
+        cer_after=0.01,
+        wer_before=0.20,
+        wer_after=0.02,
+        detected_noises=["salt_pepper", "gaussian"],
+        applied_filters=["adaptive_median", "nlm"],
+        latency_ms=42.5,
+    )
+    assert "# Studio OCR Test" in md
+    assert "INVOICE TOTAL $125.00" in md
+    assert "0.720 -> 0.960" in md
+    assert "0.100 -> 0.010" in md
+    assert "adaptive_median -> nlm" in md
+
+    sample_report = {
+        "schema_version": "0.2.0",
+        "seed": 42,
+        "quick": True,
+        "ocr_engine": "rapidocr-onnxruntime==1.4.4",
+        "eval_images": ["chelsea_bgr.png"],
+        "eval_document_images": ["doc_en_invoice_01.png"],
+        "results": [
+            {"scenario": "document_shadow_sigma=10", "method": "no_filter", "mean_psnr_db": 9.3},
+            {
+                "scenario": "document_shadow_sigma=10",
+                "method": "adaptive_auto_v020",
+                "mean_psnr_db": 21.5,
+            },
+        ],
+    }
+    csv_bytes = build_benchmark_csv_bytes(sample_report["results"])
+    assert csv_bytes.startswith(b"\xef\xbb\xbf")
+    csv_text = csv_bytes.decode("utf-8-sig")
+    assert "scenario,method,mean_psnr_db" in csv_text
+    assert "adaptive_auto_v020" in csv_text
+    assert build_benchmark_csv_bytes([]) == b"\xef\xbb\xbf"
+
+    json_bytes = build_benchmark_json_bytes(sample_report)
+    assert json.loads(json_bytes.decode("utf-8")) == sample_report
+
+
+def test_export_utils_docx_and_excel() -> None:
+    import io
+
+    docx = pytest.importorskip("docx")
+    openpyxl = pytest.importorskip("openpyxl")
+
+    from app.export_utils import build_benchmark_excel_bytes, build_ocr_docx_bytes
+
+    img = np.full((64, 80, 3), 240, dtype=np.uint8)
+    docx_bytes = build_ocr_docx_bytes(
+        title="DOCX Export Test",
+        after_text="TOTAL $125.00",
+        before_text="T0TAL $125.00",
+        before_conf=0.70,
+        after_conf=0.95,
+        cer_before=0.12,
+        cer_after=0.00,
+        detected_noises=["gaussian"],
+        applied_filters=["bilateral"],
+        latency_ms=18.2,
+        restored_image=img,
+    )
+    doc = docx.Document(io.BytesIO(docx_bytes))
+    full_text = "\n".join(p.text for p in doc.paragraphs)
+    assert "DOCX Export Test" in full_text
+    assert "TOTAL $125.00" in full_text
+    assert len(doc.tables) == 1
+    assert len(doc.inline_shapes) == 1
+
+    report = {
+        "schema_version": "0.2.0",
+        "seed": 42,
+        "quick": False,
+        "ocr_engine": "rapidocr-onnxruntime==1.4.4",
+        "eval_images": ["chelsea_bgr.png"],
+        "eval_document_images": ["doc_en_invoice_01.png"],
+        "results": [
+            {"scenario": "document_shadow_sigma=10", "method": "no_filter", "mean_psnr_db": 9.3},
+            {
+                "scenario": "document_shadow_sigma=10",
+                "method": "adaptive_auto_v020",
+                "mean_psnr_db": 21.5,
+            },
+        ],
+        "ocr_by_language": {
+            "en": {
+                "documents": ["doc_en_invoice_01.png"],
+                "summary_by_method": {
+                    "adaptive_auto_v020": {
+                        "count": 1,
+                        "mean_cer": 0.0183,
+                        "mean_wer": 0.1443,
+                        "mean_ocr_confidence": 0.9835,
+                    }
+                },
+            }
+        },
+    }
+    xlsx_bytes = build_benchmark_excel_bytes(report)
+    wb = openpyxl.load_workbook(io.BytesIO(xlsx_bytes))
+    assert wb.sheetnames == ["Summary", "Full_Results", "OCR_By_Language"]
+    assert wb["Summary"]["B2"].value == "0.2.0"
+    assert wb["Full_Results"]["A2"].value == "document_shadow_sigma=10"
+    assert wb["OCR_By_Language"]["A2"].value == "en"

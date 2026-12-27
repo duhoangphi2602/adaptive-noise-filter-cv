@@ -907,3 +907,43 @@ def test_tab3_fragment_filter_and_metric_updates_without_tab1_tab2_rerun(
     assert any(f"Results Table ({len(filtered_df)} rows)" in s.value for s in at.tabs[2].subheader)
     assert studio_calls == 0
     assert burst_calls == 0
+
+
+def test_export_and_quick_copy_controls_across_all_three_tabs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """All 3 tabs render download_button export controls and Quick Copy OCR blocks cleanly."""
+    monkeypatch.setattr(ocr_diff_mod, "get_ocr_evaluator", lambda: (_FakeOcrEvaluator(), None))
+    monkeypatch.setattr(bench_tab_mod, "get_ocr_evaluator", lambda: (_FakeOcrEvaluator(), None))
+
+    at = AppTest.from_file(_APP_MAIN, default_timeout=60)
+    at.run()
+    assert len(at.exception) == 0
+
+    # Tab 1: Image (PNG/JPG/PDF) + OCR (TXT/MD/DOCX) + Quick Copy code block
+    tab1_dl = {b.label for b in at.tabs[0].get("download_button")}
+    assert {
+        "Download PNG",
+        "Download JPG",
+        "Download PDF",
+        "Download TXT",
+        "Download Markdown",
+        "Download Word (.docx)",
+    }.issubset(tab1_dl)
+    assert any("INVOICE 2026" in c.value for c in at.tabs[0].code)
+
+    # Tab 2: Image (PNG/JPG/PDF) + OCR (TXT/MD/DOCX) + Quick Copy code block
+    tab2_dl = {b.label for b in at.tabs[1].get("download_button")}
+    assert {
+        "Download PNG",
+        "Download JPG",
+        "Download PDF",
+        "Download TXT",
+        "Download Markdown",
+        "Download Word (.docx)",
+    }.issubset(tab2_dl)
+    assert any("INVOICE 2026" in c.value for c in at.tabs[1].code)
+
+    # Tab 3: Benchmark (Excel/CSV/JSON)
+    tab3_dl = {b.label for b in at.tabs[2].get("download_button")}
+    assert {"Download Excel (.xlsx)", "Download CSV", "Download JSON"}.issubset(tab3_dl)

@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 import streamlit as st
 
+from app.components.export_bar import render_image_export_bar
 from app.components.loupe import render_loupe_panel
 from app.components.ocr_diff import render_ocr_diff_panel
 from app.components.xray_viewer import render_xray_panel
@@ -447,6 +448,11 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
             caption="After (Restored)",
             use_container_width=True,
         )
+        render_image_export_bar(
+            result.image,
+            filename_stem="restored_document",
+            key_prefix="studio_img",
+        )
 
     st.divider()
     render_loupe_panel(
@@ -466,4 +472,9 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
         ground_truth=gt_text,
         before_label="Input",
         after_label="Final",
+        detected_noises=[n.value for n in result.detected_noises],
+        applied_filters=list(result.applied_filters),
+        latency_ms=result.latency_ms,
+        filename_stem="studio_ocr",
+        key_prefix="studio_ocr",
     )
