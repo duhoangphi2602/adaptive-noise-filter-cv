@@ -53,11 +53,12 @@ uv lock
 # 4. Export lại requirements.txt từ uv.lock cho môi trường deploy
 uv export --no-hashes --no-emit-project --no-dev -o requirements.txt
 
-# 5. Kiểm tra thay đổi, commit (nếu còn conflict/cập nhật lockfile) rồi push
+# 5. Kiểm tra thay đổi; chỉ commit nếu có conflict hoặc uv.lock/requirements.txt thay đổi, rồi push
 git status --short
 git diff --stat
-git add pyproject.toml uv.lock requirements.txt
-git commit -m "chore(deploy): sync main into deploy/streamlit-cloud"
+# Nếu có thay đổi ở pyproject.toml / uv.lock / requirements.txt:
+#   git add pyproject.toml uv.lock requirements.txt
+#   git commit -m "chore(deploy): sync main into deploy/streamlit-cloud"
 git push origin deploy/streamlit-cloud
 ```
 
@@ -72,7 +73,7 @@ Streamlit Community Cloud theo dõi nhánh `deploy/streamlit-cloud` và sẽ t�
 | `packages.txt` | Cài các thư viện hệ thống `libgl1` và `libglib2.0-0` qua `apt` để `opencv-python` (kéo theo bởi `rapidocr-onnxruntime`) chạy được trên container Linux headless. |
 | `.streamlit/config.toml` | Đặt `[server] headless = true` và `[browser] gatherUsageStats = false` cho runtime server không có trình duyệt. |
 | `requirements-cloud.txt` | Bản export đầy đủ (`core + [ocr] + [demo]`) từ `uv.lock` lưu trên `main` để tham khảo/tái lập môi trường Cloud mà không làm phình `requirements.txt` lõi của `main`. |
-| `app/main.py` | Entrypoint của Streamlit Community Cloud; tự động thêm thư mục gốc và `src/` vào `sys.path` và khởi tạo dữ liệu mẫu nếu `data/raw/` hoặc `data/raw/documents/` trống. |
+| `app/main.py` | Entrypoint của Streamlit Community Cloud; tự động thêm thư mục gốc và `src/` vào `sys.path` rồi render 3 tab (việc tự động sinh ảnh mẫu khi `data/raw/` hoặc `data/raw/documents/` trống do `app/utils.py` gọi `ensure_sample_raw_images` / `ensure_sample_document_images`). |
 
 ---
 
@@ -93,7 +94,7 @@ Streamlit Community Cloud theo dõi nhánh `deploy/streamlit-cloud` và sẽ t�
 
 1. Tạo nhánh release từ `main` (ví dụ `git checkout -b release/vX.Y.Z`).
 2. Cập nhật `version = "X.Y.Z"` trong `pyproject.toml` (và ghi chú phiên bản trong `README.md` nếu cần).
-3. Chạy `uv lock` (không `--upgrade`) để đồng bộ version trong `uv.lock`.
+3. Chạy `uv lock` (không `--upgrade`) để đồng bộ version trong `uv.lock` (nếu dependency thay đổi, cập nhật thêm `requirements-cloud.txt` bằng `uv export --no-hashes --no-emit-project --no-dev --extra ocr --extra demo -o requirements-cloud.txt`).
 4. Chạy **Local CI Parity** đầy đủ trong `.venv/`:
    ```bash
    uv lock --check
