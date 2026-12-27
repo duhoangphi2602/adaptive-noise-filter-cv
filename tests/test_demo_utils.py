@@ -445,6 +445,23 @@ def test_r1_content_aware_rois_and_blank_roi_detection() -> None:
     fb_x, fb_y = find_bottom_text_roi(top_only, patch_px=64)
     assert (fb_x, fb_y) == find_text_focus_roi(top_only, patch_px=64)
 
+    # Multi-line top-heavy invoice (like doc_en_invoice_01.png): text in y=40..260 on 560x840
+    invoice = np.full((560, 840, 3), 250, dtype=np.uint8)
+    for idx, y in enumerate(range(56, 260, 34)):
+        cv2.putText(
+            invoice,
+            f"LINE {idx + 1}: TOTAL $125.00",
+            (48, y),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.7,
+            (18, 18, 18),
+            2,
+        )
+    inv_x, inv_y = find_bottom_text_roi(invoice, patch_px=128)
+    assert 0 <= inv_x <= 100 and inv_y < 52
+    _, _, inv_box = crop_loupe_pair(invoice, invoice, inv_x, inv_y, patch_px=128, scale=2)
+    assert not is_blank_roi(invoice, inv_box)
+
     # Constant image paper fallback
     constant = np.full((120, 140, 3), 245, dtype=np.uint8)
     assert find_paper_background_roi(constant, patch_px=64) == (50, 50)
