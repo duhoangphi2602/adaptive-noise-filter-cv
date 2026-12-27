@@ -15,7 +15,7 @@ Thư mục này chứa tài liệu **hướng dẫn demo trực tiếp, danh m�
 
 | Tab | Tên trang trên Header | File hướng dẫn | Trạng thái |
 |---:|---|---|---|
-| **1** | `Document Studio & X-Ray` | [`tab1-document-studio-xray.md`](tab1-document-studio-xray.md) · [`tab1-document-studio-xray.docx`](tab1-document-studio-xray.docx) | **Sẵn sàng** (7 ảnh chụp có chú thích đỏ, hướng dẫn Step 1→7, bản Word `.docx`, Use cases, kịch bản 3′/5′, Q&A) |
+| **1** | `Document Studio & X-Ray` | [`tab1-document-studio-xray.md`](tab1-document-studio-xray.md) · [`tab1-document-studio-xray.docx`](tab1-document-studio-xray.docx) | **Sẵn sàng** (**8 ảnh infographic** chú thích tiếng Việt chi tiết từng nút/tác động, Step 1→7 gồm 3A/3B, bản Word `.docx`, Use cases, kịch bản 3′/5′, Q&A) |
 | **2** | `Burst Document Lab` | `tab2-burst-document-lab.md` | Dự kiến |
 | **3** | `Benchmark & Ablation Viewer` | `tab3-benchmark-ablation-viewer.md` | Dự kiến |
 | **4** | `Batch & Multi-Page PDF` | `tab4-batch-multipage-pdf.md` | Dự kiến |
