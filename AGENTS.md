@@ -1,6 +1,6 @@
 # AGENTS.md — Quy tắc triển khai & Nghiệm thu Project
 
-Mọi agent (chính, subagent, reviewer) khi làm việc trong repository `adaptive-noise-filter-cv` **bắt buộc** tuân thủ 4 nguyên tắc sau:
+Mọi agent (chính, subagent, reviewer) khi làm việc trong repository `adaptive-noise-filter-cv` **bắt buộc** tuân thủ 6 nguyên tắc sau:
 
 ## 1. Verify trước khi hành động (Zero-Assumption, Verify-First)
 - Trước khi sửa code, cấu hình hay chạy lệnh, phải đọc và xác thực trực tiếp trạng thái thực tế bằng tool (`read_file`, `search_files`, `terminal`):
@@ -18,7 +18,7 @@ Mọi agent (chính, subagent, reviewer) khi làm việc trong repository `adapt
 ## 3. Mục tiêu cuối & Mức nghiệm thu cho từng bước (Step Goal & Acceptance Gate)
 - Trước khi bắt đầu mỗi bước triển khai, phải định nghĩa rõ:
   - **Mục tiêu cuối (End Goal):** Kết quả cụ thể của bước đó (module/file/tính năng nào hoàn thiện).
-  - **Mức nghiệm thu (Acceptance Criteria):** Các tiêu chí định lượng, kiểm chứng được (ví dụ: khớp signature trong `docs/spec.md`, `uv run ruff check src/ tests/` đạt 0 lỗi, `uv run pytest -v` pass 100%, coverage đạt ngưỡng, chỉ số PSNR/SSIM/latency hợp lệ trên test synthetic).
+  - **Mức nghiệm thu (Acceptance Criteria):** Các tiêu chí định lượng, kiểm chứng được (ví dụ: khớp signature trong `docs/spec.md`, `uv run ruff check src/ tests/ app/` đạt 0 lỗi, `uv run pytest -v` pass 100%, coverage đạt ngưỡng, chỉ số PSNR/SSIM/latency hợp lệ trên test synthetic).
 - **Quy tắc hoàn thành:** Chỉ được coi là xong khi **đạt 100% mức nghiệm thu** dựa trên output thực thi thật sau lần chỉnh sửa cuối cùng. Không báo hoàn thành nếu mới viết xong code mà chưa chạy kiểm chứng.
 
 ## 4. Agent Review độc lập & Vòng lặp làm lại (Independent Review & Rework)
@@ -40,8 +40,17 @@ Mọi agent (chính, subagent, reviewer) khi làm việc trong repository `adapt
 - **Local CI Parity (ngưỡng cứng 100%):** Bắt buộc chạy thật trong `.venv/` qua `uv run` sau lần chỉnh sửa cuối cùng:
   1. `uv lock --check`
   2. Kiểm tra `requirements*.txt` khớp `uv.lock` (nếu có thay đổi dependency)
-  3. `uv run ruff check src/ tests/` (0 lỗi)
+  3. `uv run ruff check src/ tests/ app/` (0 lỗi)
   4. `uv run pytest -v --cov=noise_filter_cv --cov-report=term-missing --cov-fail-under=85` (pass 100%, coverage >= 85%)
   5. CLI smoke test: `uv run python -m noise_filter_cv.pipeline --help`
 - **Merge Gate:** Chỉ được commit & merge Pull Request vào `main` sau khi **Independent Reviewer Agent** (chạy ở phiên tách biệt) chốt **PASS** và CI trên PR xanh 100%.
+
+## 6. Chiến lược Nhánh Triển khai & Release (`main` vs `deploy/streamlit-cloud`)
+- **Hai nhánh dài hạn:**
+  - `main`: Nguồn sự thật cho CI/CD; `pyproject.toml` và `requirements.txt` chỉ giữ **core dependencies** (không đưa `[ocr]` / `[demo]` vào `[project.dependencies]`).
+  - `deploy/streamlit-cloud`: Nhánh triển khai production riêng cho bản demo live tại `https://ocr-filter-studio.streamlit.app/`, có thêm các gói `[ocr]` (`rapidocr-onnxruntime>=1.3.0`) và `[demo]` (`streamlit>=1.38.0`, `plotly>=5.22.0`, `pillow>=10.0.0`) trong `[project.dependencies]`.
+- **Quy tắc một chiều (BẮT BUỘC):** **TUYỆT ĐỐI KHÔNG** merge `deploy/streamlit-cloud` ngược về `main` (chỉ đồng bộ một chiều `main` → `deploy/streamlit-cloud`).
+- **Local CI Parity trước khi merge vào `main`:** Với mọi thay đổi code/config/dependency, chạy đầy đủ trước khi merge: `uv lock --check`, `uv export` diff = 0 trên `requirements.txt` và `requirements-dev.txt`, `uv run ruff check src/ tests/ app/`, `uv run pytest -v --cov=noise_filter_cv --cov-report=term-missing --cov-fail-under=85`, và CLI smoke test (`uv run python -m noise_filter_cv.pipeline --help`).
+- **Dọn nhánh ngắn hạn:** Sau khi merge xong các nhánh `feat/*`, `fix/*`, `docs/*` (hoặc `chore/*`), bắt buộc xóa nhánh đã merge cả local (`git branch -d <branch>`) lẫn remote (`git push origin --delete <branch>` nếu đã push).
+- Xem hướng dẫn đồng bộ triển khai & release chi tiết tại [`docs/deployment.md`](docs/deployment.md).
 

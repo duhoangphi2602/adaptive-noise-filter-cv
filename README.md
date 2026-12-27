@@ -123,7 +123,7 @@ uv run streamlit run app/main.py
 **Triển khai trên Streamlit Community Cloud:**
 - File entrypoint: `app/main.py` (tự động thêm thư mục gốc và `src/` vào `sys.path`; cấu hình headless tại `.streamlit/config.toml`).
 - Phụ thuộc hệ thống: `packages.txt` (cài sẵn `libgl1` và `libglib2.0-0` cho `opencv-python` kéo theo bởi `rapidocr-onnxruntime` trên container Linux headless).
-- Phụ thuộc Cloud: `requirements-cloud.txt` (export từ `uv.lock` với `--extra ocr --extra demo`, không sửa `requirements.txt` để giữ CI lõi nhẹ và xanh 100%). Lưu ý Streamlit Community Cloud mặc định đọc `requirements.txt`, nên khi triển khai kèm `[ocr]`/`[demo]` có thể dùng nhánh triển khai riêng sao chép `requirements-cloud.txt` thành `requirements.txt`.
+- Phụ thuộc Cloud: `requirements-cloud.txt` (bản export tham khảo từ `uv.lock` với `--extra ocr --extra demo`, giữ `requirements.txt` trên `main` core-only để CI nhẹ và xanh 100%). Do Streamlit Community Cloud ưu tiên `pyproject.toml` + `uv.lock` hơn `requirements.txt`, việc triển khai thực tế chạy trên nhánh `deploy/streamlit-cloud` (khai báo `[ocr]` + `[demo]` trực tiếp trong `[project.dependencies]`). Xem chi tiết tại [`docs/deployment.md`](docs/deployment.md).
 - Khi thư mục `data/raw/` hoặc `data/raw/documents/` trống (vì đã `.gitignore`), ứng dụng tự động sinh ảnh mẫu qua `ensure_sample_raw_images` / `ensure_sample_document_images`.
 
 ### Cách 2: Dùng `python -m venv` + `pip` (`requirements-dev.txt`)
@@ -265,4 +265,5 @@ Kết quả dưới đây được đo thực tế từ lệnh `uv run python -m
 - [Đặc tả Module & API (`docs/spec.md`)](docs/spec.md)
 - [Giao thức Đánh giá & Benchmark (`docs/evaluation.md`)](docs/evaluation.md)
 - [Đặc tả Giao diện Demo Studio (`docs/demo-spec.md`)](docs/demo-spec.md)
+- [Hướng dẫn Triển khai & Release (`docs/deployment.md`)](docs/deployment.md)
 - [Quy tắc phát triển & Nghiệm thu (`AGENTS.md`)](AGENTS.md)
