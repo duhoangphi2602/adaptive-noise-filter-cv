@@ -85,6 +85,13 @@ Trên 3 kịch bản Burst tài liệu, phục hồi thích nghi nâng PSNR trun
   \label{fig:tab2-heavy-shake}
 \end{figure}
 
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.40\textheight,keepaspectratio]{tab3/step03-filter-burst-ssim.png}
+  \caption{Tab~3 (\textit{Lọc nhóm Multi-Frame Burst}): so sánh SSIM trên các kịch bản Burst ($N=3,5,7$) cho thấy ưu thế của phục hồi thích nghi so với \texttt{no\_filter}.}
+  \label{fig:tab3-burst-ssim}
+\end{figure}
+
 \begin{table}[htbp]
 \centering
 \small
@@ -148,3 +155,34 @@ Trên hóa đơn tiếng Anh \texttt{doc\_en\_invoice\_01.png}, \texttt{PP-OCRv4
   \caption{Tab~4 (\textit{Batch \& Multi-Page PDF}): xử lý lô hỗn hợp (PDF tiếng Anh 2 trang + ảnh tiếng Việt có bóng) kèm xuất PDF gộp và ZIP cấu trúc.}
   \label{fig:tab4-batch}
 \end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.40\textheight,keepaspectratio]{tab4/step04-preview-page1-en-shadow.png}
+  \caption{Tab~4 (\textit{Xem trước từng trang}): đối chiếu trực tiếp trang có bóng đổ trước và sau khi khử nhiễu + cân bằng sáng M2.}
+  \label{fig:tab4-preview}
+\end{figure}
+
+\section{Kiểm chứng các trường hợp biên và độ bền hệ thống}
+Bảng~\ref{tab:edge-cases} tổng hợp 8 tình huống biên đã được kiểm thử tự động trong bộ 166 test nhằm đảm bảo ứng dụng vận hành ổn định trong môi trường thực tế.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Tổng hợp kiểm chứng độ bền hệ thống trên các trường hợp biên thực tế}
+\label{tab:edge-cases}
+\begin{tabular}{@{}p{4.4cm}p{9.4cm}@{}}
+\toprule
+\textbf{Trường hợp biên} & \textbf{Hành vi xử lý an toàn của hệ thống} \\
+\midrule
+Ảnh tài liệu sạch & Nhãn \texttt{clean}, $\hat{\sigma} = 0.00$, bỏ qua toàn bộ bộ lọc (\texttt{Filters Run = 0}). \\
+Ảnh cực nhỏ ($1\times 1$) / rỗng / hằng số & Không chia cho 0, trả đúng shape và \texttt{dtype} gốc, không văng ngoại lệ. \\
+Shape \texttt{2D}, \texttt{3D BGR}, $(H,W,1)$ & Giữ nguyên cấu trúc kênh và \texttt{dtype} ở cả đầu ra lẫn \texttt{intermediates}. \\
+Chuỗi Burst $< 3$ khung hình & Cảnh báo thân thiện và tự fallback về lọc đơn khung an toàn. \\
+File PDF hỏng trên Tab 4 & Bắt lỗi đọc PDF bằng \texttt{pypdfium2}, hiển thị thông báo rõ ràng, không crash UI. \\
+File JSON benchmark sai cú pháp & Kiểm tra schema trên Tab 3, báo lỗi thân thiện và giữ nguyên trạng thái phiên. \\
+Thiếu file \texttt{vi\_doc\_denoiser.onnx} & Giao diện Tab 1 cảnh báo nhẹ và tự fallback sang \texttt{nlm} (an toàn trên Cloud). \\
+Thiếu mạng khi chọn \texttt{vi\_v6} & Kiểm tra hash SHA-256 và báo lỗi ngoại tuyến rõ ràng thay vì treo ứng dụng. \\
+\bottomrule
+\end{tabular}
+\end{table}

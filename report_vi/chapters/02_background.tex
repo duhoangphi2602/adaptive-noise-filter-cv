@@ -103,8 +103,67 @@ Với $N$ ảnh đã căn chỉnh chính xác chịu nhiễu Gaussian độc l�
   \sigma_{\mathrm{merged}} \approx \frac{\sigma}{\sqrt{N}}.
 \end{equation}
 
+\section{Các thuật toán cốt lõi dạng giả mã (Pseudocode)}
+Để đảm bảo tính tường minh và khả năng tái cài đặt độc lập, hai khối xử lý trung tâm của hệ thống được tóm tắt dưới dạng giả mã dưới đây (khớp trực tiếp với mã nguồn \texttt{classifier/detector.py} và \texttt{pipeline.py}).
+
+\begin{lstlisting}[caption={Thuật toán 2.1 — Phân loại nhiễu đa nhãn, Stroke Guard và ước lượng $\hat{\sigma}$.}]
+INPUT : Anh xam Y in [0, 255], cau hinh cfg
+OUTPUT: detected_noises, sigma_est, sp_mask
+
+1. Tao mat na ung vien xung:
+   M_pep  <- (Y <= extreme_low)  AND (|Y - median_3x3(Y)| >= median_diff_threshold)
+   M_salt <- (Y >= extreme_high) AND (|Y - median_3x3(Y)| >= median_diff_threshold)
+2. IF stroke_guard_enabled:
+   Trich dark_mask (Y <= low + tol) va bright_mask (Y >= high - tol)
+   Phan tich connected_components 8 huong -> loai thanh phan dai / area > max_sp_area
+   Giu diem co lap HOAC thoa dieu kien mat do cao (boxFilter 7x7 / 15x15)
+3. Tinh sp_ratio = mean(sp_mask); neu sp_ratio >= min_noise_ratio:
+   them 'salt_pepper' vao detected_noises
+4. Uoc luong nhieu Gaussian sigma_est:
+   Tinh sigma_MAD tu bang con HH (2D Haar Wavelet) / 0.6745
+   Ket hop phuong sai o phang 16x16 (bo qua o bao hoa > 85% vien trang/den)
+5. IF sigma_est >= min_sigma: them 'gaussian' vao detected_noises
+6. IF ca 'salt_pepper' va 'gaussian' cung xuat hien: them 'mixed'
+7. IF detected_noises rong: gan nhan 'clean'
+RETURN detected_noises, sigma_est, sp_mask
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Thuật toán 2.2 — Luồng định tuyến thích nghi \texttt{AdaptiveNoiseFilterPipeline.run()}.}]
+INPUT : Anh dau vao I (hoac chuoi N anh Burst), tuy chon overrides
+OUTPUT: PipelineResult (anh, nhan, sigma, applied_filters, intermediates, telemetry)
+
+1. Chuan hoa I sang float32 [0, 1]; luu orig_dtype va orig_shape
+2. IF che do Burst AND N >= 3:
+   Can chinh ORB+Homography (fallback Phase Correlation / Template Matching)
+   Gop trung binh theo thoi gian -> giam nhieu Gaussian theo sigma / sqrt(N)
+3. IF perspective enabled: goi correct_perspective (4-corner homography)
+4. Goi M1 Detector -> (detected_noises, sigma_est, sp_mask)
+5. IF detected_noises == ['clean'] AND khong co override bat buoc:
+   RETURN anh goc nguyen ven (Filters Run = 0, Auto-Skip)
+6. IF 'salt_pepper' in detected_noises:
+   Chay Adaptive Median (window 3 -> 7); luu intermediate
+7. IF deskew enabled: chay deskew_document (+/- 15 deg) SAU loc xung S&P
+8. Uoc luong lai sigma_est tren anh da sach xung
+9. IF sigma_est >= min_sigma (hoac ep mode thu cong):
+   Chon Wiener (nhe) / Bilateral (vua) / NLM (nang, sigma >= 12.0)
+10. IF illumination enabled: chay M2 chuan hoa anh sang tren kenh L (LAB)
+11. Resolve CLAHE theo thu tu: step_overrides > enable_clahe > clahe.mode
+    Neu bat -> chay M3 Auto-CLAHE (clip_limit=2.0, grid 8x8)
+12. IF sharpening enabled: chay Soft-Cored Unsharp Mask
+13. Khoi phuc orig_dtype & orig_shape; RETURN PipelineResult
+\end{lstlisting}
+
 \section{Chỉ số đánh giá chất lượng}
-Chất lượng phục hồi ảnh được đánh giá bằng \textbf{PSNR} (dB, càng cao càng tốt), \textbf{SSIM}~\cite{wang2004ssim} (trong $[-1,1]$, càng cao càng tốt) và \textbf{độ trễ} (ms). Chất lượng nhận dạng OCR~\cite{du2020ppocr,rapidocr2023} được đo bằng khoảng cách chỉnh sửa Levenshtein chuẩn hóa ở mức ký tự và từ:
+Chất lượng phục hồi ảnh được đánh giá bằng \textbf{PSNR} (dB, càng cao càng tốt), \textbf{SSIM}~\cite{wang2004ssim} (trong $[-1,1]$, càng cao càng tốt) và \textbf{độ trễ} (ms). Cho ảnh tham chiếu sạch $I$ và ảnh phục hồi $\hat{I}$ kích thước $H\times W$ chuẩn hóa trên $[0,1]$:
+\begin{equation}
+  \mathrm{MSE} = \frac{1}{HW}\sum_{x,y}\big(I(x,y) - \hat{I}(x,y)\big)^2, \qquad
+  \mathrm{PSNR} = 10 \log_{10}\!\left(\frac{1^2}{\max(\mathrm{MSE}, \varepsilon)}\right).
+\end{equation}
+Chỉ số tương đồng cấu trúc \textbf{SSIM} so sánh độ sáng ($\mu$), độ tương phản ($\sigma$) và cấu trúc ($\sigma_{I\hat{I}}$):
+\begin{equation}
+  \mathrm{SSIM}(I, \hat{I}) = \frac{(2\mu_I\mu_{\hat{I}} + C_1)(2\sigma_{I\hat{I}} + C_2)}{(\mu_I^2 + \mu_{\hat{I}}^2 + C_1)(\sigma_I^2 + \sigma_{\hat{I}}^2 + C_2)}.
+\end{equation}
+Chất lượng nhận dạng OCR~\cite{du2020ppocr,rapidocr2023} được đo bằng khoảng cách chỉnh sửa Levenshtein chuẩn hóa ở mức ký tự và từ:
 \begin{equation}
   \mathrm{CER} = \frac{d_{\mathrm{Lev}}(\hat{s}_{\mathrm{char}}, s_{\mathrm{char}})}{\max(1, |s_{\mathrm{char}}|)}, \qquad
   \mathrm{WER} = \frac{d_{\mathrm{Lev}}(\hat{s}_{\mathrm{word}}, s_{\mathrm{word}})}{\max(1, |s_{\mathrm{word}}|)}.
