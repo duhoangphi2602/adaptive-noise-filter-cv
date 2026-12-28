@@ -41,7 +41,7 @@ adaptive-noise-filter-cv/
 ├── .github/workflows/ci.yml      # CI/CD: Ruff (src/ tests/ app/), Pytest (Linux & Windows), Docker Build
 ├── app/                          # Document Denoising & X-Ray Studio (Streamlit, optional [demo])
 │   ├── __init__.py
-│   ├── main.py                   # Entrypoint Streamlit: 4 tabs & sidebar chọn config YAML
+│   ├── main.py                   # Entrypoint Streamlit: top nav 4 trang, onboarding gọn & anchor=False
 │   ├── state.py                  # Cache pipeline & lazy-load OcrEvaluator (ch_v4 / vi_v6)
 │   ├── utils.py                  # Thuần Python/NumPy/OpenCV: RGB convert, Loupe, Split HTML, PDF loader
 │   ├── export_utils.py           # Xuất PNG/JPG/PDF, Multi-Page PDF, Batch ZIP, DOCX, XLSX, CSV, JSON
@@ -222,6 +222,47 @@ uv run python -m noise_filter_cv.metrics.benchmark --with-ocr --ocr-profile vi_v
 
 ---
 
+### 4.1. Hướng dẫn sử dụng chi tiết Tab 1 — `Document Studio & X-Ray`
+
+Tab **`Document Studio & X-Ray`** là trang chính để phục hồi **1 ảnh tài liệu/ảnh thường**, kiểm chứng trực quan từng bước xử lý (X-Ray), soi pixel cận cảnh và so sánh chất lượng OCR Trước vs Sau. *(Thanh điều hướng 4 trang nằm ngay trên **Top Header**; thanh **Sidebar** bên trái chứa `Pipeline YAML Config` và bảng chú giải nhanh `M1`/`M2`/`M3`.)*
+
+#### A. Bảng chi tiết từng nút & tương tác → kết quả thực tế
+
+| Khu vực | Nút / Điều khiển | Cách dùng & Kết quả quan sát được |
+|---|---|---|
+| **Header & Sidebar** | `Quick Start Guide (3 Steps)` | Expander mặc định thu gọn (`expanded=False`) để đẩy ảnh `Before vs After` lên sát đầu màn hình; bấm mở để xem 3 bước nhanh. |
+| **Input & Presets** | `Instructor Demo Preset` | 4 kịch bản mẫu 1-click: **`Demo: Mixed Noise + Shadow`** (`adaptive_median → bilateral → illumination_normalize → sharpen_unsharp_mask`), **`Demo: Heavy S&P + Gaussian`**, **`Demo: Low-Light Receipt`**, **`Clean Document (Auto-Skip)`** (tự bỏ qua, `Filters Run = 0`). Chỉnh tay bất kỳ slider/công tắc nào sẽ tự chuyển về **`Custom`**. |
+| | `Reset to Preset` | Đưa toàn bộ slider và công tắc pipeline về đúng giá trị ban đầu của preset đang chọn. |
+| | `Input Source` | **`Sample Image`** (chọn từ bộ ảnh EN/VI có sẵn, tự điền `Ground-Truth Text`) hoặc **`Upload Image`** (tải ảnh `PNG/JPG/BMP/WEBP/TIFF` của bạn; ảnh trống/lỗi hiển thị thông báo thân thiện). |
+| **Synthetic Degradation** | `Salt & Pepper Impulse Ratio` (`0.00–0.30`) | Bơm đốm nhiễu trắng/đen để demo. Khi tải ảnh đã nhiễu sẵn, giữ `0.00`. |
+| | `Sensor Noise Strength (σ)` (`0–50`) | Bơm nhiễu hạt mịn Gaussian (thang `0–255`). |
+| | `Uneven Lighting / Shadow` | `off` / `diagonal` (bóng đèn bàn chéo) / `radial` (tối góc hướng tâm). |
+| | `Noise Seed` | Giữ seed cố định để tái lập chính xác cùng một kiểu nhiễu khi so sánh. |
+| **Adaptive Pipeline Controls** | `Auto-Restore v0.2.0` | **ON:** tự phân loại nhiễu & chọn bộ lọc (giữ nguyên ảnh sạch). **OFF:** tắt sạch tất cả các bước (`Filters Run = 0`, `none`). |
+| | `Gaussian Denoiser Strategy` | `auto` (tự định tuyến theo $\hat{\sigma}$) hoặc ép thủ công `wiener` / `bilateral` / `nlm`. |
+| | `Contrast Boost (CLAHE)` | `auto` (chỉ bật khi tối/tương phản thấp), `off`, hoặc `on` (`clahe_reason = manual_on`). |
+| | `Overlay Salt & Pepper Mask on Input` | Phủ màu đỏ/tím lên các pixel bị `M1` gắn cờ S&P ngay trên ảnh Hero `Before` và ảnh `1. Input` trong X-Ray (không xóa nhầm nét chữ mảnh). |
+| | `Perspective Crop` & `Deskew (±15°)` | Công tắc bật nhanh nắn phối cảnh 4 góc và xoay thẳng trang nghiêng (mặc định tắt ở `configs/default.yaml` để tương thích ngược). |
+| | `Advanced Per-Step Overrides (Ablation)` | Cho phép ép `Auto` / `Force On` / `Off` riêng từng bước trong 7 bước (`0a. Perspective`, `0b. Deskew`, `1. Adaptive Median`, `2. Gaussian`, `3. Illumination`, `4. CLAHE`, `5. Sharpening`). |
+| | `Ground-Truth Text` | Văn bản chuẩn (tùy chọn) để tính `CER` / `WER` ở phần OCR Diff; pipeline khử nhiễu hoàn toàn không đọc ô này. |
+| **Hero Preview & Export** | `Side-by-Side` ↔ `Split Comparison` | Chuyển giữa xem 2 ảnh song song hoặc kéo trực tiếp tay cầm tròn xanh `↔` trên 1 khung ảnh (hỗ trợ phím `←`/`→`, `Home`/`End`). |
+| | `Download PNG` / `JPG` / `PDF` | Tải ngay ảnh phục hồi về máy. |
+| **Pixel-Accurate Magnifier Loupe** | `Auto Text Focus` / `Top Text` / `Bottom Text` / `Paper Background` | 4 nút nhảy nhanh thông minh theo mật độ nét chữ thực tế trên ảnh. Bấm `Paper Background` sẽ chủ đích soi nền giấy phẳng và hiện thông báo `blank ROI` nhẹ. |
+| | `ROI Center X / Y (%)`, `Patch Size (px)`, `Zoom` | `Patch Size` hỗ trợ `32–256 px` (tự kẹp theo kích thước ảnh); đổi `Patch Size` tự căn lại tâm theo chế độ focus đang chọn. **`Zoom 2x`** hiển thị đủ `patch_px`; **`Zoom 4x`** cắt vùng tâm nhỏ hơn một nửa để phóng gần gấp đôi (khung xanh `ROI Locator` thu nhỏ theo). |
+| **Pipeline X-Ray & Telemetry** | Thẻ KPI, `Stage-by-Stage Reasoning`, lưới ảnh & JSON | Hiện `Detected Noises`, `Estimated Sigma`, `Latency`, `Filters Run`, lý do chạy/bỏ qua từng tầng, dải ảnh trung gian theo đúng thứ tự thực thi, và `Pipeline Telemetry (JSON)`. |
+| **OCR Comparison & Token Diff** | `OCR Model Profile` | Chọn **`Default (PP-OCRv4 ch — EN/ZH)`** (tối ưu tiếng Anh/số) hoặc **`Vietnamese Diacritics (PP-OCRv6 vi)`** (nhận đủ dấu thanh & dấu phụ tiếng Việt). |
+| | Metrics & Token Diff | Hiện `Input Conf`, `Final Conf`, `CER`, `WER` (với delta màu), diff token có ký hiệu `+ / − / →` chuẩn WCAG 2.2, ô **Quick Copy OCR Result**, nút tải **`TXT` / `Markdown` / `Word (.docx)`**, và expander `Recognized Text Details`. |
+
+#### B. Kịch bản Demo trực tiếp 3 phút cho Giảng viên (Tab 1)
+
+1. **Chứng minh tự bảo vệ ảnh sạch (20 giây):** chọn preset **`Clean Document (Auto-Skip)`** → chỉ ra **`Detected: clean`**, **`Filters Run: 0`**, ảnh gốc được giữ nguyên không bị làm mờ.
+2. **Chứng minh khử nhiễu hỗn hợp & bóng đổ (45 giây):** chọn **`Demo: Mixed Noise + Shadow`** → kéo thanh **Split Comparison** qua lại trên hóa đơn, rồi bật **`Overlay Salt & Pepper Mask on Input`** để thấy **~21.735 px** đốm nhiễu bị bắt chính xác mà nét chữ vẫn nguyên vẹn.
+3. **Soi cận cảnh pixel bằng Kính lúp (30 giây):** bấm **`Bottom Text`**, tăng **`Patch Size = 128`**, đổi **`Zoom` `2x` → `4x`** để giảng viên thấy rõ độ sạch nền và độ sắc nét dòng tiền `$125.00`.
+4. **Giải thích Pipeline X-Ray (30 giây):** cuộn xuống **`Stage-by-Stage Reasoning`** chỉ thứ tự `adaptive_median → bilateral → illumination_normalize → sharpen_unsharp_mask` (kèm thử gạt `Gaussian Denoiser Strategy` sang `wiener` hoặc `nlm`).
+5. **Chứng minh giá trị OCR tiếng Anh & tiếng Việt (45 giây):** chỉ số liệu **`Input Conf 0.960 → Final Conf 0.985`, `CER 0.032 → 0.016`, `WER 0.161 → 0.065`** trên hóa đơn EN; sau đó đổi sang `doc_vi_invoice_01.png`, gạt **`OCR Model Profile`** từ `ch_v4` (`CER 0.212`, mất dấu) sang **`vi_v6`** (**`CER 0.082`**, đọc chuẩn `HÓA ĐƠN BÁN LẺ... Cửa hàng: Thiết bị Quang học Minh Khang`), rồi thử **Quick Copy** / **Download Word (`.docx`)**.
+
+---
+
 ## 5. Kết quả Official Full Benchmark (`v0.2.0`, EN vs VI)
 
 Kết quả dưới đây được đo thực tế từ lệnh `uv run python -m noise_filter_cv.metrics.benchmark --with-ocr` (`seed = 42`, `rapidocr-onnxruntime==1.4.4`, `data/outputs/benchmark_report.{json,md}`):
@@ -281,6 +322,7 @@ Kết quả dưới đây được đo thực tế từ lệnh `uv run python -m
 
 ## 6. Tài liệu kỹ thuật chi tiết
 
+- [Kịch bản Demo & Use Cases theo từng Tab (`docs/demo-guides/README.md`)](docs/demo-guides/README.md)
 - [Kiến trúc hệ thống & Luồng dữ liệu (`docs/architecture.md`)](docs/architecture.md)
 - [Đặc tả Module & API (`docs/spec.md`)](docs/spec.md)
 - [Giao thức Đánh giá & Benchmark (`docs/evaluation.md`)](docs/evaluation.md)

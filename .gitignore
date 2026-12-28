@@ -78,3 +78,21 @@ data/outputs/*
 checkpoints/
 models/*.pt
 models/*.onnx
+
+# LaTeX build artifacts
+report/build/
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.lot
+*.nav
+*.out
+*.snm
+*.synctex.gz
+*.toc
+
+# Local course reference materials
+docs/course/

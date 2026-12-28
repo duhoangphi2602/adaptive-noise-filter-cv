@@ -7,6 +7,7 @@ from typing import Any
 import numpy as np
 import streamlit as st
 
+from app.components.ai_assistant import render_ai_post_ocr_panel
 from app.components.export_bar import render_ocr_export_bar
 from app.state import get_ocr_evaluator
 from app.utils import render_ocr_diff_html
@@ -209,3 +210,6 @@ def render_ocr_diff_panel(
         tc1.code(before_text or "(empty)", language="text")
         tc2.markdown(f"**{after_label} OCR Text**")
         tc2.code(after_text or "(empty)", language="text")
+
+    st.divider()
+    render_ai_post_ocr_panel(after_text, key_prefix=key_prefix)

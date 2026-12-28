@@ -41,9 +41,11 @@ _SHADOW_LABELS: dict[str, str] = {
 }
 _GAUSSIAN_MODE_LABELS: dict[str, str] = {
     "auto": "Auto (Adaptive σ Router)",
+    "hybrid_auto": "Hybrid Auto (DIP + Finetuned ONNX)",
     "wiener": "Wiener (Light Noise)",
     "bilateral": "Bilateral (Edge-Preserving)",
     "nlm": "Non-Local Means (Strong Noise)",
+    "hybrid_onnx": "Hybrid ONNX (Finetuned VI Doc)",
 }
 _CLAHE_MODE_LABELS: dict[str, str] = {
     "auto": "Auto (Trigger on Low Contrast)",
@@ -368,7 +370,7 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
         mode_c1, mode_c2 = st.columns(2)
         gaussian_mode = mode_c1.selectbox(
             "Gaussian Denoiser Strategy",
-            options=["auto", "wiener", "bilateral", "nlm"],
+            options=["auto", "hybrid_auto", "wiener", "bilateral", "nlm", "hybrid_onnx"],
             format_func=lambda opt: _GAUSSIAN_MODE_LABELS.get(str(opt), str(opt)),
             key="studio_gaussian_mode",
             help="Choose how Gaussian sensor noise is removed (`auto` routes by estimated σ).",
@@ -498,15 +500,32 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
             uneven_illum = estimate_uneven_illumination(degraded_img, is_document=is_doc)
             step_modes = {step: str(st.session_state[f"studio_step_{step}"]) for step in _STUDIO_STEPS}
             step_overrides = resolve_studio_step_overrides(step_modes, uneven_illum=uneven_illum)
-            result = run_pipeline_with_ui_settings(
-                pipeline,
-                degraded_img,
-                gaussian_mode=str(gaussian_mode),
-                clahe_mode=str(clahe_mode),
-                step_overrides=step_overrides,
-                enable_clahe=None,
-                return_intermediates=True,
-            )
+            try:
+                result = run_pipeline_with_ui_settings(
+                    pipeline,
+                    degraded_img,
+                    gaussian_mode=str(gaussian_mode),
+                    clahe_mode=str(clahe_mode),
+                    step_overrides=step_overrides,
+                    enable_clahe=None,
+                    return_intermediates=True,
+                )
+            except (FileNotFoundError, ImportError) as exc:
+                if str(gaussian_mode) != "hybrid_onnx":
+                    raise
+                st.warning(
+                    f"Hybrid ONNX model unavailable ({exc}); "
+                    "falling back to Non-Local Means (`nlm`)."
+                )
+                result = run_pipeline_with_ui_settings(
+                    pipeline,
+                    degraded_img,
+                    gaussian_mode="nlm",
+                    clahe_mode=str(clahe_mode),
+                    step_overrides=step_overrides,
+                    enable_clahe=None,
+                    return_intermediates=True,
+                )
 
         noises_str = (
             ", ".join(n.value for n in result.detected_noises) if result.detected_noises else "clean"

@@ -1,0 +1,82 @@
+% --- Page i: Declaration & Acknowledgments (paired cleanly, no wasted whitespace) ---
+\chapter*{Declaration of Authorship}
+\addcontentsline{toc}{chapter}{Declaration of Authorship}
+We hereby declare that this final project report for the \textbf{\reportCourse} course, entitled \textbf{``Noise Classification and Adaptive Image Filter Selection''} (\textit{\reportTitleVi}), represents our own original implementation and experimental work conducted at the Posts and Telecommunications Institute of Technology (PTIT), Ho Chi Minh City Campus. All source code, quantitative benchmark measurements, ablation tables, and visual demonstrations were generated directly from our reproducible repository and automated testing suite.
+
+\vspace{0.5cm}
+\noindent\hfill
+\begin{tabular}{c}
+  \textit{Ho Chi Minh City, 2026} \\
+  \textbf{Project Team} \\[0.9cm]
+  Dư Hoàng Phi — \texttt{N23DCCI057} \\
+  Phạm Minh Khang — \texttt{N23DCCAT034} \\
+\end{tabular}
+
+\vspace{1.2cm}
+\section*{Acknowledgments}
+\addcontentsline{toc}{chapter}{Acknowledgments}
+We express our sincere gratitude to \textbf{\reportInstructor}, Faculty of Information Technology No.~2, PTIT Ho Chi Minh City Campus, for his dedicated lectures, insightful theoretical guidance, and constructive feedback throughout the \textbf{Image Processing} course. His lecture notes on point operations, histograms, color spaces, morphology, linear/non-linear filtering, edge detection, and feature matching provided the direct foundation for our system architecture.
+
+% --- Page ii: Abstract & Team Task Allocation ---
+\clearpage
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+Real-world document photographs and scanned invoices frequently suffer from compound degradations: impulse (\textit{Salt \& Pepper}) noise, additive Gaussian sensor noise, uneven desk-lamp illumination, handheld motion jitter, and slight perspective skew. Applying a single fixed denoiser either blurs crisp text on clean pages or degrades Optical Character Recognition (OCR) accuracy when filters are applied in an incorrect order.
+
+This project designs, implements, and rigorously evaluates \textbf{Adaptive Noise Filter CV} — a \textbf{100\% classical Digital Image Processing (DIP)} pipeline containing zero deep-learning models inside its denoising core. The system integrates: (i) multi-label noise classification combining a connected-component \textit{Stroke Guard} (protecting thin strokes and Vietnamese diacritics from false impulse detection) with 2D Haar Wavelet Median Absolute Deviation (MAD) Gaussian noise estimation; (ii) sequential routing from Adaptive Median through optional classical deskewing to Wiener, Bilateral, or Non-Local Means (NLM) smoothing; (iii) multi-frame Burst alignment via ORB + RANSAC homography with a three-tier fallback; (iv) CIE LAB $L$-channel illumination normalization applied \textit{after} denoising; and (v) conditional Auto-CLAHE with soft-cored Unsharp Masking.
+
+Evaluated across 21 reproducible benchmark scenarios (\texttt{seed=42}) with strict \textit{tuning/test} isolation, the full adaptive pipeline boosts mean document PSNR from \textbf{9.60 dB} to \textbf{20.04 dB}, achieves a CER of \textbf{0.185} under heavy compound stress (versus \textbf{0.340} unfiltered and \textbf{0.575} for fixed \texttt{single\_nlm}), and automatically skips filtering on clean pages (\texttt{Filters Run = 0}). Multi-frame Burst averaging reduces residual sensor noise by more than $4\times$ under heavy handshake. For Vietnamese documents, pairing the pipeline with an optional \texttt{PP-OCRv6 vi} recognition profile lowers clean invoice CER from \textbf{0.212} to \textbf{0.082}. An interactive four-tab X-Ray Studio is deployed online at \url{https://ocr-filter-studio.streamlit.app/} with full source code available on GitHub at \url{https://github.com/duhoangphi2602/adaptive-noise-filter-cv}.
+
+\vspace{0.8cm}
+\section*{Team Task Allocation}
+\addcontentsline{toc}{chapter}{Team Task Allocation}
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}p{3.4cm}p{2.3cm}p{7.4cm}c@{}}
+\toprule
+\textbf{Student Name} & \textbf{Student ID} & \textbf{Primary Responsibilities} & \textbf{Share} \\
+\midrule
+Dư Hoàng Phi & \texttt{N23DCCI057} & Adaptive pipeline architecture (M1--M3), geometry correction, OCR integration (\texttt{ch\_v4}/\texttt{vi\_v6}), CI/CD, Streamlit Cloud deployment, and final report synthesis. & 50\% \\
+\addlinespace
+Phạm Minh Khang & \texttt{N23DCCAT034} & Classical filter implementations (Adaptive Median, Wiener, Bilateral, NLM, Burst alignment), ablation benchmark design, interactive 4-tab UI testing, and demo guides. & 50\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% --- Page iii: Compact Abbreviations + Table of Contents ---
+\clearpage
+\chapter*{List of Abbreviations}
+\addcontentsline{toc}{chapter}{List of Abbreviations}
+\begin{multicols}{2}
+\small
+\begin{description}
+  \setlength{\itemsep}{2pt}
+  \item[AWGN] Additive White Gaussian Noise
+  \item[CER] Character Error Rate
+  \item[CI/CD] Continuous Integration / Deployment
+  \item[CLAHE] Contrast Limited Adaptive Histogram Equalization
+  \item[DIP] Digital Image Processing
+  \item[HSV/LAB] Hue-Saturation-Value / CIE $L^*a^*b^*$ Color Spaces
+  \item[MAD] Median Absolute Deviation
+  \item[NLM] Non-Local Means Denoising
+  \item[OCR] Optical Character Recognition
+  \item[ORB] Oriented FAST and Rotated BRIEF
+  \item[PSNR] Peak Signal-to-Noise Ratio (dB)
+  \item[RANSAC] Random Sample Consensus
+  \item[ROI] Region of Interest
+  \item[S\&P] Salt \& Pepper Impulse Noise
+  \item[SSIM] Structural Similarity Index Measure
+  \item[WER] Word Error Rate
+\end{description}
+\end{multicols}
+
+\vspace{0.5cm}
+\begin{singlespace}
+\setlength{\parskip}{0pt}
+\tableofcontents
+\clearpage
+\listoffigures
+\vspace{0.6cm}
+\listoftables
+\end{singlespace}

@@ -1,0 +1,120 @@
+\chapter{Experimental Evaluation \& Discussion}
+
+\section{Benchmark Protocol and Anti-Leakage Design}
+All quantitative measurements are fully reproducible via:
+\begin{lstlisting}[language=bash]
+uv run python -m noise_filter_cv.metrics.benchmark --with-ocr
+\end{lstlisting}
+using a fixed deterministic seed (\texttt{seed=42}) and \texttt{rapidocr-onnxruntime==1.4.4}. To prevent data leakage, raw images are split strictly by document \texttt{stem} between tuning and evaluation sets: two natural images (\texttt{chelsea\_bgr.png}, \texttt{coffee\_bgr.png}) and four document scans (\texttt{doc\_en\_stamp\_05.png}, \texttt{doc\_en\_table\_04.png}, \texttt{doc\_vi\_invoice\_01.png}, \texttt{doc\_vi\_note\_02.png}) at realistic body-text sizes (16--18\,px). The denoising pipeline never accesses ground-truth \texttt{.txt} transcripts.
+
+\section{Single-Frame Ablation and Stress Testing}
+To guarantee fair comparisons, fixed single-filter baselines (\texttt{single\_wiener}, \texttt{single\_bilateral}, \texttt{single\_nlm}) are completely isolated from M2 illumination normalization and M3 CLAHE/sharpening. Table~\ref{tab:single-frame-ablation} reports averages across the four common single-frame document scenarios.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Mean performance across 4 common single-frame document scenarios (21 total benchmark scenarios, \texttt{seed=42}).}
+\label{tab:single-frame-ablation}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Method} & \textbf{PSNR (dB)} & \textbf{SSIM} & \textbf{Latency (ms)} & \textbf{CER $\downarrow$} & \textbf{OCR Conf $\uparrow$} \\
+\midrule
+\texttt{no\_filter}                       & 9.60  & 0.1921 & 0.0   & 0.1910 & 0.9273 \\
+\texttt{single\_wiener}                   & 10.03 & 0.3758 & 200.0 & 0.1802 & 0.9381 \\
+\texttt{single\_bilateral}                & 9.75  & 0.3875 & 200.2 & 0.2154 & 0.9192 \\
+\texttt{single\_nlm}                      & 9.75  & 0.4274 & 594.5 & 0.2927 & 0.8979 \\
+\texttt{ablation\_clahe\_before}          & 18.95 & 0.7985 & 653.9 & 0.1664 & 0.9424 \\
+\texttt{ablation\_illum\_before\_denoise} & 10.94 & 0.8291 & 540.6 & 0.1452 & 0.9550 \\
+Adaptive Base (M1)                        & 10.77 & 0.8242 & 479.3 & 0.1357 & 0.9579 \\
+\textbf{Adaptive Full (M1--M3)}           & \textbf{20.04} & 0.8232 & 549.9 & \textbf{0.1336} & \textbf{0.9591} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two key findings stand out: (i) placing illumination normalization \textit{before} denoising (\texttt{ablation\_illum\_before\_denoise}) drops PSNR from \textbf{20.04 dB} to \textbf{10.94 dB}; (ii) applying CLAHE before denoising reduces PSNR to \textbf{18.95 dB} and increases latency by over 100\,ms. Under the severe compound stress scenario ($p=0.15$, $\sigma=25$, shadow gain $0.22$), reported in Table~\ref{tab:stress-test} and visualized in Figure~\ref{fig:tab3-cer}, \textbf{Adaptive Full (M1--M3)} nearly halves CER relative to unfiltered input (\textbf{0.185} vs.\ \textbf{0.340}) while \texttt{single\_nlm} degrades sharply to \textbf{0.575}.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Severe compound stress scenario (\texttt{document\_ocr\_stress\_p=0.15\_sigma=25}).}
+\label{tab:stress-test}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Method} & \textbf{PSNR (dB)} & \textbf{SSIM} & \textbf{Latency (ms)} & \textbf{CER $\downarrow$} & \textbf{OCR Conf $\uparrow$} \\
+\midrule
+\texttt{no\_filter}              & 7.72  & 0.0619 & 0.0   & 0.3399 & 0.8327 \\
+\texttt{single\_wiener}          & 8.66  & 0.1141 & 215.7 & 0.2869 & 0.8865 \\
+\texttt{single\_bilateral}       & 7.93  & 0.0742 & 214.4 & 0.3348 & 0.8784 \\
+\texttt{single\_nlm}             & 7.91  & 0.1500 & 627.0 & 0.5753 & 0.7991 \\
+Adaptive Base (M1)               & 9.74  & \textbf{0.8502} & 749.5 & 0.1890 & 0.9118 \\
+\textbf{Adaptive Full (M1--M3)}  & \textbf{19.04} & 0.7613 & 839.8 & \textbf{0.1853} & \textbf{0.9193} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.42\textheight,keepaspectratio]{tab3/step04-filter-shadow-cer.png}
+  \caption{Tab~3 (\textit{Benchmark \& Ablation Viewer}): CER comparison across shadow and mixed-noise document scenarios highlighting the collapse of \texttt{single\_nlm} under compound stress.}
+  \label{fig:tab3-cer}
+\end{figure}
+
+\section{Multi-Frame Burst Evaluation}
+Across the three document burst benchmark scenarios, adaptive restoration raises mean PSNR from \textbf{9.10 dB} (\texttt{no\_filter}) to \textbf{15.58 dB}. Interactive measurements on the Tab~2 Burst Lab (Table~\ref{tab:burst-summary}) directly confirm the $\sigma/\sqrt{N}$ noise reduction effect and safe fallback behavior.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Interactive Burst Lab measurements on handheld low-light document sequences.}
+\label{tab:burst-summary}
+\begin{tabular}{@{}p{4.3cm}p{3.4cm}ccc@{}}
+\toprule
+\textbf{Burst Scenario} & \textbf{Alignment Method} & \textbf{$\hat{\sigma}$ Before $\rightarrow$ After} & \textbf{Latency} & \textbf{OCR Effect} \\
+\midrule
+5 frames, dim ($\text{bright.}=0.65$) & ORB + Homography & $20.0 \rightarrow \mathbf{5.76}$ & 400.4 ms & CER $0.011 \rightarrow 0.005$ \\
+7 frames, $5.5$\,px shake ($0.50$)    & ORB + Homography & $28.0 \rightarrow \mathbf{6.39}$ & 378.0 ms & $>4\times$ noise drop \\
+2 frames (Fallback $<3$)              & Single-Frame (\texttt{nlm}) & $20.0 \rightarrow 20.01$ & 408.8 ms & Safe, zero crash \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Language-Stratified OCR Evaluation (EN vs.\ VI)}
+The default \texttt{rapidocr-onnxruntime} recognition model (\texttt{PP-OCRv4 ch}, profile \texttt{ch\_v4}) excels on English/numeric text but drops Vietnamese tone and vowel diacritics. Adding the optional \texttt{PP-OCRv6 vi} profile (\texttt{vi\_v6}, SHA-256 verified lazy download) closes this gap substantially (Table~\ref{tab:ocr-lang} and Figure~\ref{fig:vi-compare}).
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Language-stratified OCR accuracy across 14 degraded document evaluations per language.}
+\label{tab:ocr-lang}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+\textbf{Language / Profile} & \textbf{Method} & \textbf{Eval.} & \textbf{CER $\downarrow$} & \textbf{WER $\downarrow$} & \textbf{OCR Conf $\uparrow$} \\
+\midrule
+EN (\texttt{ch\_v4} default) & \texttt{no\_filter}             & 14 & 0.0695 & 0.2538 & 0.9576 \\
+EN (\texttt{ch\_v4} default) & \textbf{Adaptive Full (M1--M3)} & 14 & \textbf{0.0183} & \textbf{0.1443} & \textbf{0.9835} \\
+\addlinespace
+VI (\texttt{ch\_v4} default) & \texttt{no\_filter}             & 14 & 0.2428 & 0.8857 & 0.9469 \\
+VI (\texttt{ch\_v4} default) & Adaptive Full (M1--M3)          & 14 & 0.2304 & 0.8702 & 0.9467 \\
+\addlinespace
+VI (\texttt{vi\_v6} optional) & \texttt{no\_filter}            & 14 & 0.1118 & 0.4701 & — \\
+VI (\texttt{vi\_v6} optional) & \textbf{Adaptive Full (M1--M3)} & 14 & \textbf{0.0520} & \textbf{0.2601} & \textbf{0.9165} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.42\textheight,keepaspectratio]{tab1/step07b-vi-chv4-vs-viv6.png}
+  \caption{Direct comparison on clean Vietnamese invoice \texttt{doc\_vi\_invoice\_01.png}: switching from \texttt{ch\_v4} (\texttt{CER = 0.212}) to \texttt{vi\_v6} (\texttt{CER = 0.082}) cuts character errors by nearly $2.6\times$.}
+  \label{fig:vi-compare}
+\end{figure}
+
+\section{Discussion: Diagnostic Findings}
+An interesting empirical observation occurred on the synthetic English invoice \texttt{doc\_en\_invoice\_01.png}, where \texttt{PP-OCRv4 ch} occasionally transcribed \texttt{INVOICE} as \texttt{1NV0ICE}. A controlled sensitivity sweep across \texttt{sharpening.amount} $\in \{0.0, 0.4, 0.7, 0.8, 1.0, 1.2, 1.5\}$ yielded \texttt{1NV0ICE} at \textit{every} setting (while $0.4/0.7/1.5$ reduced overall CER to \textbf{0.0107} and WER to \textbf{0.0323}). This confirms the artifact originates from dictionary-free glyph shape ambiguity (\texttt{I}/\texttt{1}, \texttt{O}/\texttt{0}) in \texttt{PP-OCRv4 ch} rather than over-sharpening. Likewise, on clean Vietnamese invoices, \texttt{ch\_v4} reports higher raw confidence (\textbf{0.962}) than \texttt{vi\_v6} (\textbf{0.938}) despite dropping nearly all diacritics — proving that raw OCR confidence alone cannot substitute for ground-truth CER/WER evaluation.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.40\textheight,keepaspectratio]{tab4/step03-results-kpis-table-exports.png}
+  \caption{Tab~4 (\textit{Batch \& Multi-Page PDF}): processing a mixed batch (2-page English PDF + shadowed Vietnamese photo) with combined PDF and structured Batch ZIP exports.}
+  \label{fig:tab4-batch}
+\end{figure}

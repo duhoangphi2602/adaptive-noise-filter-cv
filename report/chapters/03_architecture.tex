@@ -1,0 +1,85 @@
+\chapter{System Architecture \& Implementation}
+
+\section{Adaptive Pipeline Flow and Data Contract}
+All internal computations in \texttt{noise\_filter\_cv} convert inputs into contiguous \texttt{float32} arrays normalized to $[0,1]$ and restore the exact original \texttt{dtype} (\texttt{uint8}/\texttt{uint16}/\texttt{float32}) and shape contract ($2$D grayscale, $3$D BGR, or $(H,W,1)$ single-channel) before returning \texttt{PipelineResult}. Figure~\ref{fig:pipeline-flowchart} illustrates the complete routing architecture.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{0.97\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.65cm and 0.75cm,
+  box/.style={rectangle, rounded corners=4pt, draw=ptitnavy, thick, fill=codebg,
+              text width=2.95cm, align=center, minimum height=1.2cm, font=\small\sffamily},
+  accent/.style={rectangle, rounded corners=4pt, draw=ptitred, very thick, fill=ptitred!8,
+                 text width=2.95cm, align=center, minimum height=1.2cm, font=\small\sffamily\bfseries},
+  arr/.style={-{Stealth[length=2.4mm]}, thick, color=ptitnavy}
+]
+  \node[box] (in) {Input Image\\(\texttt{uint8 / 16 / float})};
+  \node[box, right=of in] (geo) {Geometry opt-in\\(\textit{Perspective})};
+  \node[accent, right=of geo] (m1) {M1 Detector\\S\&P + $\hat{\sigma}$};
+  \node[box, right=of m1] (med) {Adaptive Median\\+ \textit{Deskew} opt-in};
+  \node[box, below=1.0cm of med] (gaus) {Gaussian Router\\Wiener / BF / NLM};
+  \node[accent, left=of gaus] (m2) {M2 Illumination\\(LAB $L$-channel)};
+  \node[box, left=of m2] (m3) {M3 Auto-CLAHE\\+ Unsharp Mask};
+  \node[box, left=of m3] (out) {Restored Output\\+ X-Ray Trace};
+
+  \draw[arr] (in) -- (geo);
+  \draw[arr] (geo) -- (m1);
+  \draw[arr] (m1) -- (med);
+  \draw[arr] (med) -- (gaus);
+  \draw[arr] (gaus) -- (m2);
+  \draw[arr] (m2) -- (m3);
+  \draw[arr] (m3) -- (out);
+  \draw[arr, dashed, ptitred] (m1.south) -- ++(0,-0.5) -| node[pos=0.25, fill=white, inner sep=1.5pt, font=\scriptsize\sffamily\color{ptitred}]{Auto-Skip (clean)} (out.north);
+\end{tikzpicture}%
+}
+\caption{End-to-end adaptive routing pipeline with clean-image \textit{Auto-Skip} bypass.}
+\label{fig:pipeline-flowchart}
+\end{figure}
+
+\section{Key Algorithmic Modules}
+\begin{itemize}
+  \setlength{\itemsep}{3pt}
+  \item \textbf{M1 — Multi-Label Detector \& Stroke Guard (\texttt{classifier/detector.py}):} Extracts dark and bright impulse candidates and applies connected-component filtering to reject elongated text strokes and Vietnamese diacritics. To preserve recall when heavy S\&P impulses cluster ($p \ge 0.15$), a strict isolated-pixel density bypass (\texttt{boxFilter} $15\times 15$) reliably flags severe impulse corruption while keeping clean white-background invoices classified as \texttt{clean}.
+  \item \textbf{Opt-In Classical Geometry (\texttt{preprocessing/geometry.py}):} Both \texttt{correct\_perspective} (Canny + \texttt{approxPolyDP} 4-corner homography) and \texttt{deskew\_document} ($\pm 15^\circ$ via Hough/projection/\texttt{minAreaRect}) default to \texttt{enabled: false} for backward compatibility and safely fall back to the unmodified image on flat, axis-aligned scans. Crucially, \textit{Deskew} runs \textbf{after} Adaptive Median so bicubic interpolation does not smear impulse dots into streaks.
+  \item \textbf{Sequential Denoising \& Gaussian Router (\texttt{filters/}):} When mixed noise is present, Adaptive Median executes first, $\hat{\sigma}$ is \textbf{re-estimated} on the cleaned signal, and the router selects Wiener (low/moderate noise), Bilateral (edge-preserving moderate noise), or NLM (heavy sensor noise). Users may override routing via \texttt{gaussian\_mode} or per-step \texttt{step\_overrides}.
+  \item \textbf{M2 — Illumination Normalization (\texttt{preprocessing/illumination.py}):} Flattens uneven desk-lamp shadows on the LAB $L$-channel strictly after denoising to avoid dark-region noise amplification.
+  \item \textbf{M3 — Auto-CLAHE \& Soft-Cored Unsharp Mask (\texttt{preprocessing/clahe.py}, \texttt{postprocessing/sharpening.py}):} Supports \texttt{mode: off | on | auto}; \texttt{auto} triggers only when measured contrast or brightness falls below configured thresholds, followed by mild sharpening with soft coring.
+  \item \textbf{3-Tier Burst Alignment (\texttt{filters/burst.py}):} For $3$--$7$ handheld frames, aligns images using \texttt{burst\_orb\_homography}, falls back to sub-pixel \texttt{burst\_phase\_correlation} when keypoints are sparse, and gracefully falls back to \texttt{burst\_fallback\_single\_frame} when fewer than 3 frames are provided.
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.44\textheight,keepaspectratio]{tab1/step03b-split-spmask-export.png}
+  \caption{Tab~1 (\textit{Document Studio \& X-Ray}): interactive \textit{Split Comparison} slider with S\&P impulse mask overlay (\textbf{21,735 px} flagged without erasing text strokes).}
+  \label{fig:tab1-split}
+\end{figure}
+
+\section{Decoupled API, CLI, and 4-Tab X-Ray Studio}
+The Streamlit + Plotly demo application (\texttt{app/}) depends strictly \textit{one-way} on \texttt{noise\_filter\_cv}; the core package never imports UI or OCR dependencies at top level. Optional extras \texttt{[ocr]} (\texttt{rapidocr-onnxruntime}) and \texttt{[demo]} (\texttt{streamlit}, \texttt{plotly}, \texttt{pillow}, \texttt{python-docx}, \texttt{openpyxl}, \texttt{pypdfium2}) stay isolated from core CI dependencies.
+
+\begin{lstlisting}[language=Python, caption={Minimal Python API usage returning X-Ray intermediate stages and telemetry.}]
+import cv2
+from noise_filter_cv import AdaptiveNoiseFilterPipeline
+
+image = cv2.imread("data/synthetic/sample_noisy.png")
+pipeline = AdaptiveNoiseFilterPipeline.from_yaml("configs/default.yaml")
+result = pipeline.run(image, return_intermediates=True)
+print(result.detected_noises, result.applied_filters, result.sigma_estimate)
+\end{lstlisting}
+
+The interactive top-navigation header organizes four specialized workspaces:
+\begin{enumerate}
+  \setlength{\itemsep}{2pt}
+  \item \textbf{Document Studio \& X-Ray:} One-click demo presets, synthetic degradation sliders, 7-step ablation overrides, \textit{Side-by-Side} / \textit{Split Comparison}, \texttt{2x/4x} pixel-accurate Loupe (\texttt{32--256 px}), X-Ray trace, and OCR Diff (\texttt{ch\_v4} / \texttt{vi\_v6}).
+  \item \textbf{Burst Document Lab:} Synthetic or uploaded $3$--$7$ frame bursts, 3-column progression (\textit{Frame \#1} $\rightarrow$ \textit{Merged Burst} $\rightarrow$ \textit{Final}), and $<3$ frame fallback demonstration (Figure~\ref{fig:tab2-burst}).
+  \item \textbf{Benchmark \& Ablation Viewer:} Interactive Plotly charts, scenario filters, EN vs.\ VI tables, in-app Quick Benchmark, and \texttt{XLSX/CSV/JSON} export.
+  \item \textbf{Batch \& Multi-Page PDF:} Simultaneous upload of images and multi-page PDFs (\texttt{pypdfium2}), Signature Guard preventing stale exports, combined PDF output, and structured Batch ZIP (\texttt{images/}, \texttt{ocr/combined\_ocr.txt}, \texttt{manifest.json}).
+\end{enumerate}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.43\textheight,keepaspectratio]{tab2/step03-3col-and-export.png}
+  \caption{Tab~2 (\textit{Burst Document Lab}): 3-column restoration progression from noisy \textit{Frame \#1} ($\sigma=20$) through \textit{Merged Burst} ($\sigma=5.76$) to final illuminated output.}
+  \label{fig:tab2-burst}
+\end{figure}

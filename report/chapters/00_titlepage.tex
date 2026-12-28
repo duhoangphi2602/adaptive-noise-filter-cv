@@ -1,0 +1,63 @@
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{singlespace}
+
+% --- Double-Border Frame (PTIT Academic Cover Style) ---
+\begin{tikzpicture}[remember picture, overlay]
+  \draw[line width=2.2pt, color=ptitnavy]
+    ($(current page.north west) + (2.0cm, -1.5cm)$)
+    rectangle
+    ($(current page.south east) + (-1.5cm, 1.5cm)$);
+  \draw[line width=0.8pt, color=ptitred]
+    ($(current page.north west) + (2.18cm, -1.68cm)$)
+    rectangle
+    ($(current page.south east) + (-1.68cm, 1.68cm)$);
+\end{tikzpicture}
+
+\begin{center}
+  \vspace*{0.25cm}
+  {\fontsize{12}{15}\selectfont MINISTRY OF INFORMATION AND COMMUNICATIONS\par}
+  \vspace{0.12cm}
+  {\fontsize{13}{16}\selectfont\bfseries\color{ptitnavy} POSTS AND TELECOMMUNICATIONS INSTITUTE OF TECHNOLOGY\par}
+  \vspace{0.1cm}
+  {\fontsize{11.5}{14}\selectfont\bfseries\color{ptitnavy} \reportCampus\par}
+  \vspace{0.1cm}
+  {\fontsize{11.5}{14}\selectfont\bfseries\color{ptitred} \reportFaculty\par}
+
+  \vspace{0.25cm}
+  \textcolor{ptitred}{\rule{6.8cm}{1.2pt}}
+
+  \vspace{0.75cm}
+  \includegraphics[width=3.6cm]{ptit_logo.png}
+
+  \vspace{0.75cm}
+  {\fontsize{13.5}{17}\selectfont\bfseries FINAL PROJECT REPORT\par}
+  \vspace{0.16cm}
+  {\fontsize{12.5}{16}\selectfont\bfseries\color{ptitnavy} COURSE: \reportCourse\par}
+
+  \vspace{0.7cm}
+  {\fontsize{11.5}{14}\selectfont\color{ptitslate} TOPIC:\par}
+  \vspace{0.22cm}
+  {\fontsize{17.5}{22}\selectfont\bfseries\color{ptitred} \reportTitle\par}
+  \vspace{0.15cm}
+  {\fontsize{12}{16}\selectfont\itshape\color{ptitslate} (\reportTitleVi)\par}
+  \vspace{0.22cm}
+  {\fontsize{12}{16}\selectfont\color{ptitnavy} \reportSubtitle\par}
+
+  \vspace{1.05cm}
+  \renewcommand{\arraystretch}{1.35}
+  \begin{tabular}{@{}ll@{}}
+    \textbf{Supervisor:}        & \reportInstructor \\
+    \textbf{Students:}          & Dư Hoàng Phi — \texttt{N23DCCI057} \\
+                                & Phạm Minh Khang — \texttt{N23DCCAT034} \\
+    \textbf{Class:}             & \texttt{\reportClass} \\
+    \textbf{GitHub Repository:} & \href{\reportRepo}{github.com/duhoangphi2602/adaptive-noise-filter-cv} \\
+    \textbf{Live Demo:}         & \href{\reportDemo}{ocr-filter-studio.streamlit.app} \\
+  \end{tabular}
+
+  \vfill
+  {\fontsize{11.5}{14}\selectfont\bfseries\color{ptitnavy} \reportLocationYear\par}
+  \vspace*{0.15cm}
+\end{center}
+\end{singlespace}
+\end{titlepage}

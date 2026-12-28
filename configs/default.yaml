@@ -74,8 +74,13 @@ filters:
     fallback_method: "phase_correlation"  # phase_correlation | template_matching
 
   gaussian_router:
-    mode: "auto"               # auto | wiener | bilateral | nlm
+    mode: "auto"               # auto | hybrid_auto | wiener | bilateral | nlm | hybrid_onnx
     nlm_sigma_threshold: 12.0
+    hybrid_enabled: false      # Opt-in: route heavy noise (>= hybrid_sigma_threshold) to ONNX
+    hybrid_sigma_threshold: 20.0
+
+  dl_denoiser:
+    model_path: "models/vi_doc_denoiser.onnx"
 
 postprocessing:
   clahe:

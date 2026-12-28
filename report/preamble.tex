@@ -1,0 +1,137 @@
+% ==============================================================================
+% preamble.tex — Academic English Report Setup for PTIT HCM (LuaLaTeX + fontspec)
+% Compatible with TeX Live (Linux/macOS), MiKTeX (Windows), and Overleaf.
+% ==============================================================================
+
+% ---- Unicode fonts (full Latin & Vietnamese diacritics for student/faculty names) ----
+\usepackage{fontspec}
+\setmainfont{Liberation Serif}
+\setsansfont{Liberation Sans}
+\setmonofont{Liberation Mono}[Scale=0.86]
+
+% ---- A4 paper with academic binding margins ----
+\usepackage[
+  a4paper,
+  top=2.2cm,
+  bottom=2.2cm,
+  left=2.8cm,
+  right=2.0cm,
+  headheight=14pt
+]{geometry}
+
+% ---- Balanced line spacing & tight paragraphs (minimizes blank space) ----
+\usepackage{setspace}
+\setstretch{1.22}
+\setlength{\parindent}{0.7cm}
+\setlength{\parskip}{3pt}
+
+% ---- Math, graphics, tables, and vector diagrams ----
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\graphicspath{{assets/}{../docs/demo-guides/images/}}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{multicol}
+\usepackage{subcaption}
+\usepackage{tikz}
+\usetikzlibrary{calc, arrows.meta, positioning, shapes.geometric}
+
+% ---- Optimized float placement to eliminate awkward half-blank pages ----
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\bottomfraction}{0.80}
+\renewcommand{\textfraction}{0.10}
+\renewcommand{\floatpagefraction}{0.78}
+\setlength{\intextsep}{10pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{12pt plus 2pt minus 4pt}
+\setlength{\abovecaptionskip}{6pt}
+\setlength{\belowcaptionskip}{4pt}
+
+% ---- PTIT Academic Color Palette ----
+\usepackage{xcolor}
+\definecolor{ptitred}{HTML}{C8102E}
+\definecolor{ptitnavy}{HTML}{0F172A}
+\definecolor{ptitslate}{HTML}{475569}
+\definecolor{ptitblue}{HTML}{2563EB}
+\definecolor{codebg}{HTML}{F8FAFC}
+\definecolor{codeframe}{HTML}{CBD5E1}
+
+% ---- English Structural Labels ----
+\renewcommand{\contentsname}{Table of Contents}
+\renewcommand{\listfigurename}{List of Figures}
+\renewcommand{\listtablename}{List of Tables}
+\renewcommand{\chaptername}{Chapter}
+\renewcommand{\figurename}{Figure}
+\renewcommand{\tablename}{Table}
+\renewcommand{\bibname}{References}
+
+% ---- Compact, Crisp Chapter & Section Headings ----
+\usepackage{titlesec}
+\titleformat{\chapter}[display]
+  {\normalfont\bfseries\color{ptitnavy}}
+  {\large\color{ptitred}\MakeUppercase{\chaptername}\ \thechapter}
+  {4pt}
+  {\LARGE}
+\titlespacing*{\chapter}{0pt}{-14pt}{14pt}
+
+\titleformat{\section}
+  {\normalfont\large\bfseries\color{ptitnavy}}{\thesection}{0.7em}{}
+\titlespacing*{\section}{0pt}{10pt plus 2pt minus 2pt}{4pt}
+
+\titleformat{\subsection}
+  {\normalfont\normalsize\bfseries\color{ptitslate}}{\thesubsection}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{8pt plus 2pt minus 2pt}{3pt}
+
+% ---- Running Headers & Footers ----
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{ptitslate}\textit{Image Processing Final Report — Noise Classification \& Adaptive Filter Selection}}
+\fancyhead[R]{\small\color{ptitred}\textbf{PTIT HCM}}
+\fancyfoot[C]{\small\color{ptitslate}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% ---- Code Listings (Python / Bash) ----
+\usepackage{listings}
+\lstset{
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{codeframe},
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{ptitred}\bfseries,
+  commentstyle=\color{ptitslate}\itshape,
+  stringstyle=\color{blue!60!black},
+  breaklines=true,
+  showstringspaces=false,
+  numbers=left,
+  numberstyle=\tiny\color{ptitslate},
+  numbersep=8pt,
+  tabsize=4,
+  aboveskip=8pt,
+  belowskip=8pt
+}
+
+% ---- Hyperlinks & PDF Bookmarks ----
+\usepackage[
+  colorlinks=true,
+  linkcolor=ptitnavy,
+  citecolor=ptitred,
+  urlcolor=blue!65!black,
+  bookmarks=true,
+  bookmarksnumbered=true
+]{hyperref}
+
+% ---- Project & Institutional Metadata ----
+\newcommand{\reportCourse}{IMAGE PROCESSING}
+\newcommand{\reportTitle}{NOISE CLASSIFICATION AND ADAPTIVE IMAGE FILTER SELECTION}
+\newcommand{\reportTitleVi}{Phân loại nhiễu và lựa chọn bộ lọc ảnh}
+\newcommand{\reportSubtitle}{Classical Digital Image Processing Pipeline for Document Restoration and OCR}
+\newcommand{\reportInstructor}{M.Sc. Huỳnh Trung Trụ}
+\newcommand{\reportClass}{E23CQCNTT01-N}
+\newcommand{\reportFaculty}{FACULTY OF INFORMATION TECHNOLOGY NO. 2}
+\newcommand{\reportCampus}{HO CHI MINH CITY CAMPUS}
+\newcommand{\reportLocationYear}{HO CHI MINH CITY — 2026}
+\newcommand{\reportRepo}{https://github.com/duhoangphi2602/adaptive-noise-filter-cv}
+\newcommand{\reportDemo}{https://ocr-filter-studio.streamlit.app/}

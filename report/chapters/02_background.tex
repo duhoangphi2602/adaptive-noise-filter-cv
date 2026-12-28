@@ -1,0 +1,81 @@
+\chapter{Theoretical Background \& Course Alignment}
+
+Every denoising, preprocessing, and alignment algorithm implemented in \texttt{noise\_filter\_cv} builds directly upon the \textbf{Image Processing} lecture notes taught at PTIT Ho Chi Minh City Campus~\cite{huynh2025dip}, complemented by standard literature~\cite{gonzalez2018digital,bradski2000opencv}.
+
+\section{Mapping Course Lectures to Project Modules}
+Table~\ref{tab:course-mapping} maps the 14 course lecture topics directly to the corresponding source modules in the repository.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Alignment between PTIT HCM \textit{Image Processing} lectures~\cite{huynh2025dip} and project modules}
+\label{tab:course-mapping}
+\begin{tabular}{@{}p{4.6cm}p{4.1cm}p{5.6cm}@{}}
+\toprule
+\textbf{Course Lecture Topic} & \textbf{Project Module} & \textbf{Applied Mechanism} \\
+\midrule
+Point Operations (Ch.~2) & \texttt{pipeline.py}, \texttt{clahe.py} & Internal \texttt{float32 [0,1]} normalization, dynamic range clipping, soft-coring gain. \\
+Combining Images (Ch.~3) & \texttt{filters/burst.py} & Multi-frame temporal averaging ($3$--$7$ frames) reducing random noise by $\approx \sqrt{N}$. \\
+Gray-Level Histograms (Ch.~4) & \texttt{preprocessing/clahe.py} & Luminance/contrast statistics and conditional CLAHE~\cite{zuiderveld1994clahe}. \\
+Color Science \& Spaces (Ch.~5) & \texttt{illumination.py} & Illumination flattening on CIE LAB $L$-channel to preserve ink and stamp chromaticity. \\
+Segmentation \& Thresholding (Ch.~6) & \texttt{classifier/detector.py} & Dark/bright mask extraction for candidate impulse pixels and flat-patch selection. \\
+Morphological Processing (Ch.~7) & \texttt{classifier/detector.py} & Connected-component analysis (\textit{Stroke Guard}) separating impulses from thin glyphs. \\
+Linear \& Non-Linear Filtering (Ch.~8) & \texttt{filters/*.py} & Adaptive Median, Wiener, Bilateral~\cite{tomasi1998bilateral}, and Non-Local Means~\cite{buades2005nlm}. \\
+Template Matching (Ch.~9) & \texttt{filters/burst.py} & Correlation-based fallback registration when feature descriptors are scarce. \\
+Edge Detection (Ch.~11) & \texttt{geometry.py} & Canny edge detector~\cite{canny1986computational} for 4-corner document contour extraction. \\
+Keypoints, Scale-Space \& Feature Matching (Ch.~12--14) & \texttt{filters/burst.py} & ORB keypoints~\cite{rublee2011orb} with RANSAC homography estimation for handheld burst alignment. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Degradation and Noise Models}
+Let $I(x,y) \in [0,1]$ denote the normalized clean image and $\tilde{I}(x,y)$ the observed degraded image. Document degradations are modeled by the composition:
+\begin{equation}
+  \tilde{I}(x,y) = \mathcal{S}_{p}\!\Big(\mathrm{clip}\big(B(x,y)\, I(x,y) + \eta(x,y),\; 0,\; 1\big)\Big),
+\end{equation}
+where $B(x,y) \in (0,1]$ models spatially varying uneven illumination (e.g., diagonal desk-lamp shading or radial vignetting), $\eta(x,y) \sim \mathcal{N}(0, \sigma^2)$ represents additive white Gaussian noise (AWGN), and $\mathcal{S}_{p}(\cdot)$ replaces a fraction $p$ of pixels with saturated impulse values $0$ (\textit{pepper}) or $1$ (\textit{salt}).
+
+\section{Core Estimation and Filtering Formulations}
+
+\subsection{2D Haar Wavelet MAD Gaussian Estimation}
+Following Donoho and Johnstone~\cite{donoho1994ideal}, the diagonal high-frequency subband $HH$ of a single-level 2D Haar wavelet transform captures fine noise with minimal interference from smooth document regions. The noise standard deviation $\hat{\sigma}$ is robustly estimated via the Median Absolute Deviation (MAD):
+\begin{equation}
+  \hat{\sigma}_{\mathrm{MAD}} = \frac{\mathrm{median}(|HH|)}{0.6745}.
+\end{equation}
+In our detector, this is combined with flat-patch local variance (excluding saturated margins) to prevent text edges from inflating $\hat{\sigma}$.
+
+\subsection{Edge-Preserving Gaussian Denoisers}
+Once impulse pixels are removed, the pipeline routes Gaussian denoising according to $\hat{\sigma}$ among three complementary classical filters:
+\begin{itemize}
+  \setlength{\itemsep}{2pt}
+  \item \textbf{Wiener Filter:} Minimizes mean squared error using local mean $\mu$ and local variance $\nu^2$:
+  $\hat{I}(x,y) = \mu + \frac{\max(\nu^2 - \hat{\sigma}^2, 0)}{\max(\nu^2, \varepsilon)}\big(\tilde{I}(x,y) - \mu\big)$.
+  \item \textbf{Bilateral Filter~\cite{tomasi1998bilateral}:} Combines spatial proximity $G_{\sigma_s}$ and photometric similarity $G_{\sigma_r}$ to smooth paper grain while keeping sharp glyph edges:
+  \begin{equation}
+    I_{\mathrm{BF}}(p) = \frac{1}{W_p} \sum_{q \in \mathcal{S}} G_{\sigma_s}(\|p - q\|)\, G_{\sigma_r}\big(|I(p) - I(q)|\big)\, I(q).
+  \end{equation}
+  \item \textbf{Non-Local Means (NLM)~\cite{buades2005nlm}:} Averages pixels across a search window weighted by patch-wise Euclidean similarity, excelling under heavy Gaussian noise at higher computational cost.
+\end{itemize}
+
+\subsection{CIE LAB Illumination Normalization}
+Inspired by color science (Ch.~5)~\cite{huynh2025dip}, uneven lighting is estimated exclusively on the lightness channel $L$ of CIE LAB using a wide low-pass filter to obtain background map $B(x,y)$:
+\begin{equation}
+  L_{\mathrm{norm}}(x,y) = \mathrm{clip}\!\left(\frac{L(x,y)}{B(x,y) + \varepsilon}\cdot \mu_{\mathrm{target}},\; 0,\; 1\right).
+\end{equation}
+Keeping chromaticity channels $a^*$ and $b^*$ untouched preserves ink hues and official red/blue stamps. Crucially, this division is executed \textit{after} denoising so that dividing by small $B(x,y)$ in dark shadows does not amplify sensor noise.
+
+\subsection{Multi-Frame Burst Averaging}
+Given $N$ accurately registered observations of the same document corrupted by independent zero-mean Gaussian noise $\mathcal{N}(0,\sigma^2)$ (Ch.~3)~\cite{huynh2025dip}, pixel-wise averaging yields:
+\begin{equation}
+  \bar{I}(x,y) = \frac{1}{N} \sum_{k=1}^{N} \hat{I}_k(x,y)
+  \quad\Longrightarrow\quad
+  \sigma_{\mathrm{merged}} \approx \frac{\sigma}{\sqrt{N}}.
+\end{equation}
+
+\section{Evaluation Metrics}
+Image restoration fidelity is measured with \textbf{PSNR} (in dB, higher is better), \textbf{SSIM}~\cite{wang2004ssim} (in $[-1,1]$, higher is better), and execution \textbf{Latency} (ms). Downstream OCR accuracy~\cite{du2020ppocr,rapidocr2023} is quantified by normalized Levenshtein edit distances at the character and word levels:
+\begin{equation}
+  \mathrm{CER} = \frac{d_{\mathrm{Lev}}(\hat{s}_{\mathrm{char}}, s_{\mathrm{char}})}{\max(1, |s_{\mathrm{char}}|)}, \qquad
+  \mathrm{WER} = \frac{d_{\mathrm{Lev}}(\hat{s}_{\mathrm{word}}, s_{\mathrm{word}})}{\max(1, |s_{\mathrm{word}}|)}.
+\end{equation}
+Lower CER and WER indicate more accurate document transcription.

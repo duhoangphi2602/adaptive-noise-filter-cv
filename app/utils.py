@@ -1088,12 +1088,16 @@ def explain_pipeline_stages(result: Any) -> list[dict[str, str]]:
                 }
             )
 
-    g_filter = next((f for f in applied if f in {"wiener", "bilateral", "nlm"}), None)
+    g_filter = next(
+        (f for f in applied if f in {"wiener", "bilateral", "nlm", "hybrid_onnx"}),
+        None,
+    )
     if g_filter is not None:
         reason_map = {
             "wiener": "local variance Wiener smoothing for light noise",
             "bilateral": "edge-preserving bilateral smoothing for moderate noise",
             "nlm": "Non-Local Means patch averaging for stronger Gaussian grain",
+            "hybrid_onnx": "finetuned Vietnamese document Residual U-Net (ONNX) for heavy noise",
         }
         stages.append(
             {
