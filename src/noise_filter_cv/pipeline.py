@@ -15,6 +15,7 @@ from noise_filter_cv.classifier.detector import NoiseClassifier, NoiseType, _to_
 from noise_filter_cv.filters.adaptive_median import adaptive_median_filter
 from noise_filter_cv.filters.bilateral import bilateral_filter
 from noise_filter_cv.filters.burst import align_and_merge_burst_with_info
+from noise_filter_cv.filters.dl_denoiser import dl_denoise_filter, is_onnx_denoiser_available
 from noise_filter_cv.filters.nlm import nlm_filter
 from noise_filter_cv.filters.wiener import wiener_filter
 from noise_filter_cv.postprocessing.sharpening import sharpen_image
@@ -111,13 +112,21 @@ class AdaptiveNoiseFilterPipeline:
         return cls(data)
 
     def _select_gaussian_filter(self, sigma: float, mode: str) -> str:
-        valid_modes = {"auto", "wiener", "bilateral", "nlm"}
+        valid_modes = {"auto", "hybrid_auto", "wiener", "bilateral", "nlm", "hybrid_onnx"}
         if mode not in valid_modes:
             raise ValueError(f"Unsupported gaussian_mode {mode!r}; expected one of {valid_modes}")
-        if mode != "auto":
+        if mode in {"wiener", "bilateral", "nlm", "hybrid_onnx"}:
             return mode
 
         router_cfg = self.filters_cfg.get("gaussian_router", {})
+        hybrid_active = mode == "hybrid_auto" or bool(router_cfg.get("hybrid_enabled", False))
+        if hybrid_active:
+            hybrid_thresh = float(router_cfg.get("hybrid_sigma_threshold", 20.0))
+            dl_cfg = self.filters_cfg.get("dl_denoiser", {})
+            model_path = dl_cfg.get("model_path")
+            if sigma >= hybrid_thresh and is_onnx_denoiser_available(model_path):
+                return "hybrid_onnx"
+
         nlm_thresh = float(router_cfg.get("nlm_sigma_threshold", 12.0))
         if sigma >= nlm_thresh:
             return "nlm"
@@ -156,6 +165,9 @@ class AdaptiveNoiseFilterPipeline:
                 template_window_size=int(cfg.get("template_window_size", 7)),
                 search_window_size=int(cfg.get("search_window_size", 21)),
             )
+        if filter_name == "hybrid_onnx":
+            cfg = self.filters_cfg.get("dl_denoiser", {})
+            return dl_denoise_filter(image_01, model_path=cfg.get("model_path"))
         raise ValueError(f"Unknown Gaussian filter: {filter_name}")
 
     def _resolve_clahe_decision(
@@ -493,7 +505,7 @@ def _build_cli_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--gaussian-mode",
-        choices=["auto", "wiener", "bilateral", "nlm"],
+        choices=["auto", "hybrid_auto", "wiener", "bilateral", "nlm", "hybrid_onnx"],
         default=None,
         help="Override Gaussian filter routing mode",
     )

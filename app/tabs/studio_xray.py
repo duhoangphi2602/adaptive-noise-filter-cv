@@ -41,9 +41,11 @@ _SHADOW_LABELS: dict[str, str] = {
 }
 _GAUSSIAN_MODE_LABELS: dict[str, str] = {
     "auto": "Auto (Adaptive σ Router)",
+    "hybrid_auto": "Hybrid Auto (DIP + Finetuned ONNX)",
     "wiener": "Wiener (Light Noise)",
     "bilateral": "Bilateral (Edge-Preserving)",
     "nlm": "Non-Local Means (Strong Noise)",
+    "hybrid_onnx": "Hybrid ONNX (Finetuned VI Doc)",
 }
 _CLAHE_MODE_LABELS: dict[str, str] = {
     "auto": "Auto (Trigger on Low Contrast)",
@@ -368,7 +370,7 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
         mode_c1, mode_c2 = st.columns(2)
         gaussian_mode = mode_c1.selectbox(
             "Gaussian Denoiser Strategy",
-            options=["auto", "wiener", "bilateral", "nlm"],
+            options=["auto", "hybrid_auto", "wiener", "bilateral", "nlm", "hybrid_onnx"],
             format_func=lambda opt: _GAUSSIAN_MODE_LABELS.get(str(opt), str(opt)),
             key="studio_gaussian_mode",
             help="Choose how Gaussian sensor noise is removed (`auto` routes by estimated σ).",
