@@ -37,32 +37,63 @@ where $B(x,y) \in (0,1]$ models spatially varying uneven illumination (e.g., dia
 
 \section{Core Estimation and Filtering Formulations}
 
+\subsection{Salt \& Pepper Detection and Connected-Component Stroke Guard}
+Candidate impulse pixels are extracted on the normalized grayscale representation $Y \in [0, 255]$ by combining extreme intensity masks with local $3\times 3$ median deviation (\texttt{median\_diff\_threshold} $= 40$):
+\begin{equation}
+  M_{\mathrm{pep}}(x,y) = \mathbf{1}\!\big[Y \le 5 \;\land\; |Y - \mathrm{med}_3(Y)| \ge 40\big], \qquad
+  M_{\mathrm{salt}}(x,y) = \mathbf{1}\!\big[Y \ge 250 \;\land\; |Y - \mathrm{med}_3(Y)| \ge 40\big].
+\end{equation}
+On clean white-background invoices, thin black glyph strokes and Vietnamese diacritics can satisfy $M_{\mathrm{pep}}$. The \textit{Stroke Guard} removes false positives by extracting binary dark/bright masks ($Y \le 5 + 20$ and $Y \ge 250 - 20$), running 8-connectivity \textit{connected-component analysis}, and retaining only compact isolated spots whose component area is at most $\texttt{max\_sp\_area} = 3$ and same-polarity neighbor count is at most $\texttt{max\_same\_neighbors} = 2$. When dense impulse noise clusters ($p \ge 0.15$), a strict isolated-pixel density bypass using $7\times 7$ opposite-polarity (\texttt{opposite\_density\_bypass} $= 0.02$) and $15\times 15$ same-polarity (\texttt{same\_density\_bypass} $= 0.015$) box-filter densities preserves high detection recall without triggering false alarms on clean documents.
+
+\subsection{Adaptive Median Filter (Stage A / Stage B)}
+To eliminate impulse noise without blurring sharp character strokes, the Adaptive Median Filter~\cite{gonzalez2018digital} grows a local square window $S_{xy}$ from $\texttt{initial\_window} = 3$ up to $\texttt{max\_window} = 7$. Let $z_{\min}$, $z_{\mathrm{med}}$, and $z_{\max}$ denote the minimum, median, and maximum intensities in $S_{xy}$, and let $z_{xy}$ be the center pixel:
+\begin{itemize}
+  \setlength{\itemsep}{1pt}
+  \item \textbf{Stage A:} Compute $A_1 = z_{\mathrm{med}} - z_{\min}$ and $A_2 = z_{\mathrm{med}} - z_{\max}$. If $A_1 > 0$ and $A_2 < 0$, proceed to \textbf{Stage B}. Otherwise, increase the window size by $2$; if the window exceeds $S_{\max}$, output $z_{\mathrm{med}}$.
+  \item \textbf{Stage B:} Compute $B_1 = z_{xy} - z_{\min}$ and $B_2 = z_{xy} - z_{\max}$. If $B_1 > 0$ and $B_2 < 0$, keep the original pixel $z_{xy}$ (preserving uncorrupted edges and punctuation); otherwise, replace it with $z_{\mathrm{med}}$.
+\end{itemize}
+
 \subsection{2D Haar Wavelet MAD Gaussian Estimation}
 Following Donoho and Johnstone~\cite{donoho1994ideal}, the diagonal high-frequency subband $HH$ of a single-level 2D Haar wavelet transform captures fine noise with minimal interference from smooth document regions. The noise standard deviation $\hat{\sigma}$ is robustly estimated via the Median Absolute Deviation (MAD):
 \begin{equation}
   \hat{\sigma}_{\mathrm{MAD}} = \frac{\mathrm{median}(|HH|)}{0.6745}.
 \end{equation}
-In our detector, this is combined with flat-patch local variance (excluding saturated margins) to prevent text edges from inflating $\hat{\sigma}$.
+In our detector, this is combined with flat-patch local variance ($\texttt{patch\_size} = 16$, excluding patches where more than $85\%$ of pixels fall in saturated borders $Y \le 2$ or $Y \ge 253$) to prevent text edges and white paper margins from distorting $\hat{\sigma}$.
 
 \subsection{Edge-Preserving Gaussian Denoisers}
 Once impulse pixels are removed, the pipeline routes Gaussian denoising according to $\hat{\sigma}$ among three complementary classical filters:
 \begin{itemize}
   \setlength{\itemsep}{2pt}
-  \item \textbf{Wiener Filter:} Minimizes mean squared error using local mean $\mu$ and local variance $\nu^2$:
+  \item \textbf{Wiener Filter:} Minimizes mean squared error using local mean $\mu$ and local variance $\nu^2$ over a $5\times 5$ neighborhood:
   $\hat{I}(x,y) = \mu + \frac{\max(\nu^2 - \hat{\sigma}^2, 0)}{\max(\nu^2, \varepsilon)}\big(\tilde{I}(x,y) - \mu\big)$.
-  \item \textbf{Bilateral Filter~\cite{tomasi1998bilateral}:} Combines spatial proximity $G_{\sigma_s}$ and photometric similarity $G_{\sigma_r}$ to smooth paper grain while keeping sharp glyph edges:
+  \item \textbf{Bilateral Filter~\cite{tomasi1998bilateral}:} Combines spatial proximity $G_{\sigma_s}$ and photometric similarity $G_{\sigma_r}$ ($d = 9$, $\sigma_c = \sigma_s = 75$) to smooth paper grain while keeping sharp glyph edges:
   \begin{equation}
     I_{\mathrm{BF}}(p) = \frac{1}{W_p} \sum_{q \in \mathcal{S}} G_{\sigma_s}(\|p - q\|)\, G_{\sigma_r}\big(|I(p) - I(q)|\big)\, I(q).
   \end{equation}
-  \item \textbf{Non-Local Means (NLM)~\cite{buades2005nlm}:} Averages pixels across a search window weighted by patch-wise Euclidean similarity, excelling under heavy Gaussian noise at higher computational cost.
+  \item \textbf{Non-Local Means (NLM)~\cite{buades2005nlm}:} Averages pixels across a $21\times 21$ search window $\Omega$ weighted by Euclidean similarity between $7\times 7$ patches $\mathcal{P}(p), \mathcal{P}(q)$ ($h = 10$):
+  \begin{equation}
+    I_{\mathrm{NLM}}(p) = \frac{1}{Z(p)} \sum_{q \in \Omega} \exp\!\left(-\frac{\|\mathcal{P}(p) - \mathcal{P}(q)\|_2^2}{h^2}\right) I(q), \qquad
+    Z(p) = \sum_{q \in \Omega} \exp\!\left(-\frac{\|\mathcal{P}(p) - \mathcal{P}(q)\|_2^2}{h^2}\right).
+  \end{equation}
 \end{itemize}
 
 \subsection{CIE LAB Illumination Normalization}
-Inspired by color science (Ch.~5)~\cite{huynh2025dip}, uneven lighting is estimated exclusively on the lightness channel $L$ of CIE LAB using a wide low-pass filter to obtain background map $B(x,y)$:
+Inspired by color science (Ch.~5)~\cite{huynh2025dip}, uneven lighting is estimated exclusively on the lightness channel $L$ of CIE LAB using a wide low-pass filter (\texttt{morphology\_divide} or \texttt{gaussian\_divide}, $\sigma_g = 35.0$) to obtain background map $B(x,y)$:
 \begin{equation}
-  L_{\mathrm{norm}}(x,y) = \mathrm{clip}\!\left(\frac{L(x,y)}{B(x,y) + \varepsilon}\cdot \mu_{\mathrm{target}},\; 0,\; 1\right).
+  L_{\mathrm{norm}}(x,y) = \mathrm{clip}\!\left(\frac{L(x,y)}{B(x,y) + \varepsilon}\cdot \mu_{\mathrm{target}},\; 0,\; 1\right), \qquad \mu_{\mathrm{target}} = 0.92,\; \varepsilon = 0.001.
 \end{equation}
 Keeping chromaticity channels $a^*$ and $b^*$ untouched preserves ink hues and official red/blue stamps. Crucially, this division is executed \textit{after} denoising so that dividing by small $B(x,y)$ in dark shadows does not amplify sensor noise.
+
+\subsection{Auto-CLAHE and Soft-Cored Unsharp Masking (M3)}
+When enabled in \texttt{auto} mode, Contrast Limited Adaptive Histogram Equalization~\cite{zuiderveld1994clahe} ($\texttt{clip\_limit} = 2.0$, tile grid $8\times 8$) triggers only if document luminance or contrast falls below any configured threshold: mean brightness $< 110$, std.\ contrast $< 35$, dynamic range $(P_{99}-P_1) < 120$, or low-light ratio $> 0.35$. Mild edge crispening then follows via \textit{soft-cored Unsharp Masking}:
+\begin{equation}
+  D(x,y) = I(x,y) - (G_{r} * I)(x,y), \qquad
+  I_{\mathrm{sharp}}(x,y) = \mathrm{clip}\!\Big(I(x,y) + \alpha \cdot \mathrm{sign}(D)\,\max(|D| - \tau,\, 0),\; 0,\; 1\Big),
+\end{equation}
+where $\alpha = 1.2$, $r = 1.0$, and threshold $\tau = 2/255$ suppress micro-grain amplification in flat paper backgrounds while sharpening character contours.
+
+\subsection{Opt-In Classical Geometry (Homography \& Deskew)}
+Perspective rectification locates a 4-corner document quadrilateral using Canny edges~\cite{canny1986computational} and polygonal approximation ($\texttt{min\_area\_ratio} = 0.20$), then solves a $3\times 3$ planar projective homography $\mathbf{x}' \sim \mathbf{H}\mathbf{x}$ to warp the page into an axis-aligned rectangle. Fine rotational skew within $\pm 15^\circ$ (ignoring negligible angles $< 0.3^\circ$) is corrected by \texttt{deskew\_document} using Hough-line/projection/\texttt{minAreaRect} angle estimation \textit{after} impulse filtering.
 
 \subsection{Multi-Frame Burst Averaging}
 Given $N$ accurately registered observations of the same document corrupted by independent zero-mean Gaussian noise $\mathcal{N}(0,\sigma^2)$ (Ch.~3)~\cite{huynh2025dip}, pixel-wise averaging yields:

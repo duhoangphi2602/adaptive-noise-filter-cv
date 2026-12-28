@@ -54,13 +54,36 @@ Adaptive Base (M1)               & 9.74  & \textbf{0.8502} & 749.5 & 0.1890 & 0.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.92\textwidth,height=0.42\textheight,keepaspectratio]{tab3/step04-filter-shadow-cer.png}
+  \includegraphics[width=0.92\textwidth,height=0.40\textheight,keepaspectratio]{tab3/step02-chart-all-psnr.png}
+  \caption{Tab~3 (\textit{Benchmark \& Ablation Viewer}): global PSNR comparison across all 21 reproducible benchmark scenarios (\texttt{seed=42}).}
+  \label{fig:tab3-all-psnr}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.40\textheight,keepaspectratio]{tab3/step04-filter-shadow-cer.png}
   \caption{Tab~3 (\textit{Benchmark \& Ablation Viewer}): CER comparison across shadow and mixed-noise document scenarios highlighting the collapse of \texttt{single\_nlm} under compound stress.}
   \label{fig:tab3-cer}
 \end{figure}
 
+\section{Latency vs.\ Restoration Quality Trade-off}
+Table~\ref{tab:single-frame-ablation} and Table~\ref{tab:stress-test} reveal a clear compute-versus-fidelity Pareto frontier on CPU:
+\begin{itemize}
+  \setlength{\itemsep}{2pt}
+  \item \textbf{Lightweight fixed baselines} (\texttt{single\_wiener} $\approx 200$\,ms, \texttt{single\_bilateral} $\approx 200$\,ms) run quickly but plateau below \textbf{10.1 dB} PSNR on shadowed compound documents.
+  \item \textbf{Heavy fixed baseline} (\texttt{single\_nlm} $\approx 595$--$627$\,ms) is roughly $3\times$ slower yet still drops to \textbf{7.91 dB} PSNR and \textbf{0.575} CER under severe mixed noise.
+  \item \textbf{Adaptive Full (M1--M3)} averages \textbf{549.9 ms} — \textit{faster} than fixed \texttt{single\_nlm} — while delivering \textbf{20.04 dB} PSNR and the best CER (\textbf{0.1336} common / \textbf{0.185} stress), because clean or lightly corrupted regions bypass expensive patch matching automatically.
+\end{itemize}
+
 \section{Multi-Frame Burst Evaluation}
-Across the three document burst benchmark scenarios, adaptive restoration raises mean PSNR from \textbf{9.10 dB} (\texttt{no\_filter}) to \textbf{15.58 dB}. Interactive measurements on the Tab~2 Burst Lab (Table~\ref{tab:burst-summary}) directly confirm the $\sigma/\sqrt{N}$ noise reduction effect and safe fallback behavior.
+Across the three document burst benchmark scenarios, adaptive restoration raises mean PSNR from \textbf{9.10 dB} (\texttt{no\_filter}) to \textbf{15.58 dB}. Interactive measurements on the Tab~2 Burst Lab (Table~\ref{tab:burst-summary} and Figure~\ref{fig:tab2-heavy-shake}) directly confirm the $\sigma/\sqrt{N}$ noise reduction effect and safe fallback behavior.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.40\textheight,keepaspectratio]{tab2/step04-heavy-shake-7frames.png}
+  \caption{Tab~2 (\textit{Heavy Shake 7-Frame Burst}): ORB + Homography aligns $5.5$\,px handheld jitter at $50\%$ brightness, cutting $\hat{\sigma}$ from $28.0$ to \textbf{6.39} ($>4\times$) in \textbf{378 ms}.}
+  \label{fig:tab2-heavy-shake}
+\end{figure}
 
 \begin{table}[htbp]
 \centering
@@ -101,6 +124,13 @@ VI (\texttt{vi\_v6} optional) & \textbf{Adaptive Full (M1--M3)} & 14 & \textbf{0
 \bottomrule
 \end{tabular}
 \end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.40\textheight,keepaspectratio]{tab3/step05-ocr-en-vi-breakdown.png}
+  \caption{Tab~3 (\textit{OCR Language Breakdown}): side-by-side EN vs.\ VI evaluation tables and detailed 99-row benchmark matrix.}
+  \label{fig:tab3-en-vi}
+\end{figure}
 
 \begin{figure}[htbp]
   \centering
