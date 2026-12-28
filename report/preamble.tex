@@ -1,5 +1,5 @@
 % ==============================================================================
-% preamble.tex — Cấu hình chung cho Báo cáo đồ án PTIT (LuaLaTeX + fontspec)
+% preamble.tex — Cấu hình chung cho Báo cáo đồ án PTIT HCM (LuaLaTeX + fontspec)
 % Biên dịch chuẩn trên cả TeX Live (Linux/macOS) lẫn MiKTeX (Windows).
 % ==============================================================================
 
@@ -25,7 +25,7 @@
 \setlength{\parindent}{1.0cm}
 \setlength{\parskip}{4pt}
 
-% ---- Toán học, bảng biểu, hình ảnh ----
+% ---- Toán học, bảng biểu, hình ảnh & sơ đồ ----
 \usepackage{amsmath, amssymb}
 \usepackage{graphicx}
 \graphicspath{{assets/}{../docs/demo-guides/images/}}
@@ -35,13 +35,14 @@
 \usepackage{multirow}
 \usepackage{subcaption}
 \usepackage{tikz}
-\usetikzlibrary{calc}
+\usetikzlibrary{calc, arrows.meta, positioning, shapes.geometric}
 
 % ---- Màu sắc nhận diện PTIT & học thuật ----
 \usepackage{xcolor}
 \definecolor{ptitred}{HTML}{C8102E}
 \definecolor{ptitnavy}{HTML}{0F172A}
 \definecolor{ptitslate}{HTML}{475569}
+\definecolor{ptitblue}{HTML}{2563EB}
 \definecolor{codebg}{HTML}{F8FAFC}
 \definecolor{codeframe}{HTML}{CBD5E1}
 
@@ -72,13 +73,13 @@
 \usepackage{fancyhdr}
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[L]{\small\color{ptitslate}\textit{Báo cáo đồ án Xử lý ảnh số — Adaptive Noise Filter CV (v0.3.0)}}
-\fancyhead[R]{\small\color{ptitred}\textbf{PTIT}}
+\fancyhead[L]{\small\color{ptitslate}\textit{Báo cáo đồ án Image Processing — Adaptive Noise Filter CV}}
+\fancyhead[R]{\small\color{ptitred}\textbf{PTIT TP. HCM}}
 \fancyfoot[C]{\small\color{ptitslate}\thepage}
 \renewcommand{\headrulewidth}{0.4pt}
 \renewcommand{\footrulewidth}{0pt}
 
-% ---- Code listing (Python / YAML) ----
+% ---- Code listing (Python / Bash) ----
 \usepackage{listings}
 \lstset{
   backgroundcolor=\color{codebg},
@@ -106,13 +107,13 @@
   bookmarksnumbered=true
 ]{hyperref}
 
-% ---- Lệnh tiện ích thông tin bìa (sửa tại main.tex) ----
-\newcommand{\reportCourse}{XỬ LÝ ẢNH SỐ (DIGITAL IMAGE PROCESSING)}
-\newcommand{\reportTitle}{ADAPTIVE NOISE FILTER CV (v0.3.0)}
+% ---- Thông tin bìa (PTIT Cơ sở tại TP. Hồ Chí Minh) ----
+\newcommand{\reportCourse}{IMAGE PROCESSING (XỬ LÝ ẢNH)}
+\newcommand{\reportTitle}{ADAPTIVE NOISE FILTER CV}
 \newcommand{\reportSubtitle}{Phân loại nhiễu tự động \& Phục hồi ảnh tài liệu cho OCR\\bằng Xử lý ảnh số cổ điển}
-\newcommand{\reportStudent}{[Điền họ tên sinh viên / nhóm]}
-\newcommand{\reportStudentID}{[Điền mã sinh viên]}
-\newcommand{\reportClass}{[Điền lớp]}
-\newcommand{\reportInstructor}{[Điền tên giảng viên hướng dẫn]}
-\newcommand{\reportFaculty}{KHOA CÔNG NGHỆ THÔNG TIN}
-\newcommand{\reportLocationYear}{HÀ NỘI — 2026}
+\newcommand{\reportInstructor}{Huỳnh Trung Trụ}
+\newcommand{\reportFaculty}{KHOA CÔNG NGHỆ THÔNG TIN 2}
+\newcommand{\reportCampus}{CƠ SỞ TẠI TP. HỒ CHÍ MINH}
+\newcommand{\reportLocationYear}{TP. HỒ CHÍ MINH — 2026}
+\newcommand{\reportRepo}{https://github.com/duhoangphi2602/adaptive-noise-filter-cv}
+\newcommand{\reportDemo}{https://ocr-filter-studio.streamlit.app/}
