@@ -1,0 +1,47 @@
+\chapter{Introduction}
+
+\section{Problem Statement and Motivation}
+Digitizing physical documents such as invoices, receipts, forms, and academic handouts using smartphone cameras or low-cost scanners frequently introduces \textit{compound image degradations}. Unlike synthetic benchmarks that inject a single isolated noise type, real captures combine:
+\begin{itemize}
+  \setlength{\itemsep}{2pt}
+  \item \textbf{Impulse noise (Salt \& Pepper):} isolated saturated black ($0$) and white ($255$) pixels caused by transmission errors or faulty sensor cells.
+  \item \textbf{Additive sensor noise (Gaussian):} grain-like fluctuations amplified under dim indoor lighting and high ISO capture.
+  \item \textbf{Uneven illumination and shadows:} diagonal desk-lamp gradients or radial vignetting that darken parts of the page.
+  \item \textbf{Handheld motion jitter and geometric skew:} slight frame-to-frame shifts across burst shots, page tilt, or perspective distortion.
+\end{itemize}
+
+Applying a single static denoising filter across all images fails in two fundamental ways. First, \textit{blind filtering} on clean scans blurs thin strokes, punctuation, and Vietnamese diacritical marks. Second, \textit{incorrect stage ordering} on mixed noise severely harms downstream Optical Character Recognition (OCR): for instance, applying a fixed Non-Local Means filter (\texttt{single\_nlm}) to a heavily degraded document ($p = 0.15$, $\sigma = 25$, uneven shadow) increases Character Error Rate (CER) to \textbf{0.575} — substantially worse than leaving the image completely unfiltered (\textbf{0.340}).
+
+\section{Project Objectives}
+Registered under the course topic \textbf{Noise Classification and Adaptive Image Filter Selection} (\textit{Phân loại nhiễu và lựa chọn bộ lọc ảnh}), this project establishes four concrete engineering objectives:
+\begin{enumerate}
+  \setlength{\itemsep}{2pt}
+  \item \textbf{Purely Classical DIP Core:} Develop a modular, deterministic noise classifier and adaptive filter router in Python/OpenCV/SciPy using \textbf{zero deep-learning models} inside the denoising core (\texttt{src/noise\_filter\_cv/}).
+  \item \textbf{Clean-Image Preservation (Auto-Skip):} Guarantee that clean documents trigger zero denoising filters (\texttt{Filters Run = 0}), avoiding unnecessary blurring and computation.
+  \item \textbf{Reproducible, Leakage-Free Evaluation:} Build a benchmark harness reporting PSNR, SSIM, latency, CER, WER, and OCR confidence with strict \textit{stem-based} separation between tuning and test images.
+  \item \textbf{Interactive Inspection \& Production Deployment:} Deliver a decoupled four-tab Streamlit + Plotly \textit{X-Ray Studio} supporting stage-by-stage visual tracing, multi-frame Burst demos, benchmark exploration, batch multi-page PDF processing, and live cloud deployment.
+\end{enumerate}
+
+\section{Key Contributions and Resources}
+Table~\ref{tab:deliverables} summarizes the primary artifacts delivered in this project. All source code, configuration files, automated tests, and documentation guides are publicly accessible for verification.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Summary of project deliverables and public access links}
+\label{tab:deliverables}
+\begin{tabular}{@{}p{4.0cm}p{9.8cm}@{}}
+\toprule
+\textbf{Deliverable} & \textbf{Details / Access Link} \\
+\midrule
+Source Code Repository & \url{https://github.com/duhoangphi2602/adaptive-noise-filter-cv} \\
+Live Web Application   & \url{https://ocr-filter-studio.streamlit.app/} (4 interactive tabs) \\
+Classical DIP Core     & Multi-label detector, Adaptive Median, Wiener, Bilateral, NLM, Burst, M2 LAB, M3 Auto-CLAHE/Unsharp, opt-in Geometry \\
+Automated Test Suite   & 158 unit/integration/UI tests, 92.74\% coverage, zero Ruff lint errors \\
+Visual Demo Guides     & 4 tab walkthroughs (Markdown + Word DOCX) with 33 annotated infographics \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Report Organization}
+The remainder of this report is organized as follows. \textbf{Chapter 2} links the system directly to the 14 lecture decks of the PTIT HCM \textit{Image Processing} course and states the governing mathematical models. \textbf{Chapter 3} presents the adaptive pipeline architecture, internal contracts, edge-case guards, and the four-tab X-Ray Studio. \textbf{Chapter 4} reports quantitative ablation, stress-test, Burst, and bilingual OCR (English vs.\ Vietnamese) results. \textbf{Chapter 5} concludes with engineering quality metrics, known limitations, and directions for future work.
