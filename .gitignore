@@ -81,6 +81,7 @@ models/*.onnx
 
 # LaTeX build artifacts
 report/build/
+report_vi/build/
 *.aux
 *.bbl
 *.blg

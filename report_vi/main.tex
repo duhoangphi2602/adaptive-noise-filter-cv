@@ -1,0 +1,35 @@
+% !TEX program = lualatex
+% ==============================================================================
+% main.tex — Tệp chính báo cáo đồ án cuối kỳ môn Xử lý ảnh — PTIT HCM (Tiếng Việt)
+% Biên dịch trong VS Code (LaTeX Workshop): Ctrl + Alt + B
+% ==============================================================================
+\documentclass[11pt,a4paper,oneside]{report}
+
+\input{preamble}
+
+\begin{document}
+
+% --- Trang bìa (PTIT Cơ sở TP. Hồ Chí Minh) ---
+\input{chapters/00_titlepage}
+
+% --- Phần đầu báo cáo ---
+\pagenumbering{roman}
+\input{chapters/00_frontmatter}
+
+% --- Nội dung chính ---
+\clearpage
+\pagenumbering{arabic}
+\input{chapters/01_introduction}
+\input{chapters/02_background}
+\input{chapters/03_architecture}
+\input{chapters/04_experiments}
+\input{chapters/05_conclusion}
+
+% --- Tài liệu tham khảo ---
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{\bibname}
+\bibliographystyle{ieeetr}
+\bibliography{references}
+
+\end{document}

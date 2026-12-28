@@ -1,0 +1,138 @@
+% ==============================================================================
+% preamble.tex — Cấu hình báo cáo học thuật Tiếng Việt PTIT HCM (LuaLaTeX)
+% Tương thích TeX Live (Linux/macOS), MiKTeX (Windows) và Overleaf.
+% ==============================================================================
+
+% ---- Font Unicode (hỗ trợ đầy đủ dấu tiếng Việt) ----
+\usepackage{fontspec}
+\setmainfont{Liberation Serif}
+\setsansfont{Liberation Sans}
+\setmonofont{Liberation Mono}[Scale=0.86]
+
+% ---- Khổ giấy A4 và lề chuẩn báo cáo học thuật ----
+\usepackage[
+  a4paper,
+  top=2.2cm,
+  bottom=2.2cm,
+  left=2.8cm,
+  right=2.0cm,
+  headheight=14pt
+]{geometry}
+
+% ---- Giãn dòng cân đối & hạn chế khoảng trắng thừa ----
+\usepackage{setspace}
+\setstretch{1.22}
+\setlength{\parindent}{0.7cm}
+\setlength{\parskip}{3pt}
+
+% ---- Toán học, hình ảnh, bảng biểu và sơ đồ vector ----
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\graphicspath{{../report/assets/}{../docs/demo-guides/images/}}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{multicol}
+\usepackage{subcaption}
+\usepackage{tikz}
+\usetikzlibrary{calc, arrows.meta, positioning, shapes.geometric}
+
+% ---- Tối ưu vị trí float tránh trang trống giữa chừng ----
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\bottomfraction}{0.80}
+\renewcommand{\textfraction}{0.10}
+\renewcommand{\floatpagefraction}{0.78}
+\setlength{\intextsep}{10pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{12pt plus 2pt minus 4pt}
+\setlength{\abovecaptionskip}{6pt}
+\setlength{\belowcaptionskip}{4pt}
+
+% ---- Bảng màu nhận diện học thuật PTIT ----
+\usepackage{xcolor}
+\definecolor{ptitred}{HTML}{C8102E}
+\definecolor{ptitnavy}{HTML}{0F172A}
+\definecolor{ptitslate}{HTML}{475569}
+\definecolor{ptitblue}{HTML}{2563EB}
+\definecolor{codebg}{HTML}{F8FAFC}
+\definecolor{codeframe}{HTML}{CBD5E1}
+
+% ---- Nhãn cấu trúc tiếng Việt ----
+\renewcommand{\contentsname}{Mục lục}
+\renewcommand{\listfigurename}{Danh mục hình vẽ}
+\renewcommand{\listtablename}{Danh mục bảng biểu}
+\renewcommand{\chaptername}{Chương}
+\renewcommand{\figurename}{Hình}
+\renewcommand{\tablename}{Bảng}
+\renewcommand{\bibname}{Tài liệu tham khảo}
+\setcounter{tocdepth}{1}
+
+% ---- Định dạng tiêu đề Chương / Mục gọn đẹp ----
+\usepackage{titlesec}
+\titleformat{\chapter}[display]
+  {\normalfont\bfseries\color{ptitnavy}}
+  {\large\color{ptitred}\MakeUppercase{\chaptername}\ \thechapter}
+  {4pt}
+  {\LARGE}
+\titlespacing*{\chapter}{0pt}{-14pt}{14pt}
+
+\titleformat{\section}
+  {\normalfont\large\bfseries\color{ptitnavy}}{\thesection}{0.7em}{}
+\titlespacing*{\section}{0pt}{10pt plus 2pt minus 2pt}{4pt}
+
+\titleformat{\subsection}
+  {\normalfont\normalsize\bfseries\color{ptitslate}}{\thesubsection}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{8pt plus 2pt minus 2pt}{3pt}
+
+% ---- Header & Footer ----
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{ptitslate}\textit{Báo cáo cuối kỳ Xử lý ảnh — Phân loại nhiễu \& Lựa chọn bộ lọc ảnh}}
+\fancyhead[R]{\small\color{ptitred}\textbf{PTIT HCM}}
+\fancyfoot[C]{\small\color{ptitslate}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% ---- Khối mã nguồn (Python / Bash) ----
+\usepackage{listings}
+\lstset{
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{codeframe},
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{ptitred}\bfseries,
+  commentstyle=\color{ptitslate}\itshape,
+  stringstyle=\color{blue!60!black},
+  breaklines=true,
+  showstringspaces=false,
+  numbers=left,
+  numberstyle=\tiny\color{ptitslate},
+  numbersep=8pt,
+  tabsize=4,
+  aboveskip=8pt,
+  belowskip=8pt
+}
+
+% ---- Liên kết & Bookmark PDF ----
+\usepackage[
+  colorlinks=true,
+  linkcolor=ptitnavy,
+  citecolor=ptitred,
+  urlcolor=blue!65!black,
+  bookmarks=true,
+  bookmarksnumbered=true
+]{hyperref}
+
+% ---- Thông tin đề tài & đơn vị ----
+\newcommand{\reportCourse}{XỬ LÝ ẢNH}
+\newcommand{\reportTitle}{PHÂN LOẠI NHIỄU VÀ LỰA CHỌN BỘ LỌC ẢNH}
+\newcommand{\reportTitleEn}{Noise Classification and Adaptive Image Filter Selection}
+\newcommand{\reportSubtitle}{Pipeline Xử lý ảnh số cổ điển thích nghi cho phục hồi tài liệu và OCR}
+\newcommand{\reportInstructor}{ThS. Huỳnh Trung Trụ}
+\newcommand{\reportClass}{E23CQCNTT01-N}
+\newcommand{\reportFaculty}{KHOA CÔNG NGHỆ THÔNG TIN 2}
+\newcommand{\reportCampus}{CƠ SỞ TẠI TP. HỒ CHÍ MINH}
+\newcommand{\reportLocationYear}{TP. HỒ CHÍ MINH — 2026}
+\newcommand{\reportRepo}{https://github.com/duhoangphi2602/adaptive-noise-filter-cv}
+\newcommand{\reportDemo}{https://ocr-filter-studio.streamlit.app/}

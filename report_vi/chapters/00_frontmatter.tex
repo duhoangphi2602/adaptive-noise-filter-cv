@@ -1,0 +1,82 @@
+% --- Trang i: Lời cam đoan & Lời cảm ơn ---
+\chapter*{Lời cam đoan}
+\addcontentsline{toc}{chapter}{Lời cam đoan}
+Nhóm chúng em xin cam đoan báo cáo đồ án cuối kỳ môn \textbf{\reportCourse} với đề tài \textbf{``\reportTitle''} (\textit{\reportTitleEn}) là kết quả nghiên cứu, cài đặt và thực nghiệm của chính nhóm tại Học viện Công nghệ Bưu chính Viễn thông (PTIT), Cơ sở tại TP. Hồ Chí Minh. Toàn bộ mã nguồn, số liệu benchmark định lượng, bảng thí nghiệm cắt bỏ (\textit{ablation}) và hình ảnh minh họa đều được tạo trực tiếp từ kho mã nguồn tái lập và bộ kiểm thử tự động của dự án.
+
+\vspace{0.5cm}
+\noindent\hfill
+\begin{tabular}{c}
+  \textit{TP. Hồ Chí Minh, năm 2026} \\
+  \textbf{Nhóm sinh viên thực hiện} \\[0.9cm]
+  Dư Hoàng Phi — \texttt{N23DCCI057} \\
+  Phạm Minh Khang — \texttt{N23DCCAT034} \\
+\end{tabular}
+
+\vspace{1.2cm}
+\section*{Lời cảm ơn}
+\addcontentsline{toc}{chapter}{Lời cảm ơn}
+Nhóm chúng em xin gửi lời cảm ơn chân thành đến \textbf{\reportInstructor}, Khoa Công nghệ Thông tin 2, Học viện Công nghệ Bưu chính Viễn thông — Cơ sở TP. Hồ Chí Minh, đã tận tình giảng dạy, định hướng lý thuyết và đóng góp nhiều ý kiến quý báu trong suốt học phần \textbf{Xử lý ảnh}. Hệ thống bài giảng về biến đổi điểm ảnh, lược đồ xám, không gian màu, hình thái học, lọc tuyến tính/phi tuyến, phát hiện biên và so khớp đặc trưng là nền tảng trực tiếp để nhóm xây dựng thành công đồ án này.
+
+% --- Trang ii: Tóm tắt & Phân công công việc ---
+\clearpage
+\chapter*{Tóm tắt}
+\addcontentsline{toc}{chapter}{Tóm tắt}
+Ảnh chụp tài liệu thực tế như hóa đơn, biên lai, biểu mẫu và giáo trình thường chịu đồng thời nhiều dạng suy biến phối hợp: nhiễu xung muối tiêu (\textit{Salt \& Pepper}), nhiễu cảm biến Gaussian, ánh sáng đèn bàn không đều (bóng đổ), rung tay khi chụp liên tiếp và nghiêng phối cảnh. Việc áp dụng cố định một bộ lọc đơn lẻ sẽ làm mờ nét chữ trên ảnh sạch hoặc làm giảm nghiêm trọng độ chính xác nhận dạng ký tự quang học (OCR) khi sắp xếp sai thứ tự xử lý.
+
+Đồ án này thiết kế, cài đặt và đánh giá định lượng hệ thống \textbf{Adaptive Noise Filter CV} — một pipeline \textbf{100\% Xử lý ảnh số cổ điển (DIP)} không sử dụng mô hình học sâu trong lõi khử nhiễu mặc định. Hệ thống tích hợp: (i) bộ phân loại nhiễu đa nhãn kết hợp cơ chế \textit{Stroke Guard} (phân tích thành phần liên thông để bảo vệ nét chữ mảnh và dấu tiếng Việt) cùng ước lượng $\hat{\sigma}$ bằng 2D Haar Wavelet MAD; (ii) định tuyến tuần tự từ Adaptive Median, chỉnh nghiêng cổ điển tùy chọn đến Wiener, Bilateral hoặc Non-Local Means (NLM); (iii) căn chỉnh chụp liên tiếp (\textit{Burst}) bằng ORB + RANSAC homography với cơ chế dự phòng 3 tầng; (iv) chuẩn hóa ánh sáng trên kênh $L$ của không gian màu CIE LAB đặt \textit{sau} bước khử nhiễu; và (v) Auto-CLAHE kết hợp làm sắc cạnh Unsharp Masking có ngưỡng khử nhiễu nền.
+
+Thực nghiệm trên 21 kịch bản benchmark tái lập (\texttt{seed=42}) với nguyên tắc chống rò rỉ dữ liệu (\textit{tuning/test} tách theo \texttt{stem}), pipeline thích nghi nâng PSNR trung bình tài liệu đơn khung từ \textbf{9.60 dB} lên \textbf{20.04 dB}, giảm gần một nửa tỷ lệ lỗi ký tự CER dưới nhiễu tổ hợp nặng (\textbf{0.185} so với \textbf{0.340} không lọc và \textbf{0.575} của \texttt{single\_nlm}), và tự bỏ qua lọc trên ảnh sạch (\texttt{Filters Run = 0}). Chế độ Burst giảm nhiễu dư hơn $4\times$ khi rung tay mạnh. Với tài liệu tiếng Việt, kết hợp profile \texttt{PP-OCRv6 vi} giảm CER trên hóa đơn sạch từ \textbf{0.212} xuống \textbf{0.082}. Ứng dụng tương tác 4 tab \textit{X-Ray Studio} đã được triển khai trực tuyến tại \url{https://ocr-filter-studio.streamlit.app/} cùng mã nguồn tại \url{https://github.com/duhoangphi2602/adaptive-noise-filter-cv}.
+
+\vspace{0.8cm}
+\section*{Phân công công việc nhóm}
+\addcontentsline{toc}{chapter}{Phân công công việc nhóm}
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}p{3.4cm}p{2.3cm}p{7.4cm}c@{}}
+\toprule
+\textbf{Họ và tên} & \textbf{MSSV} & \textbf{Nhiệm vụ chính} & \textbf{Tỷ lệ} \\
+\midrule
+Dư Hoàng Phi & \texttt{N23DCCI057} & Kiến trúc pipeline thích nghi (M1--M3), hiệu chỉnh hình học, tích hợp OCR (\texttt{ch\_v4}/\texttt{vi\_v6}), CI/CD, triển khai Streamlit Cloud và tổng hợp báo cáo. & 50\% \\
+\addlinespace
+Phạm Minh Khang & \texttt{N23DCCAT034} & Cài đặt bộ lọc cổ điển (Adaptive Median, Wiener, Bilateral, NLM, Burst), thiết kế benchmark ablation, kiểm thử UI 4 tab, hướng dẫn demo và mở rộng tùy chọn. & 50\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% --- Trang iii: Từ viết tắt + Mục lục ---
+\clearpage
+\chapter*{Danh mục từ viết tắt}
+\addcontentsline{toc}{chapter}{Danh mục từ viết tắt}
+\begin{multicols}{2}
+\small
+\begin{description}
+  \setlength{\itemsep}{2pt}
+  \item[AWGN] Nhiễu Gaussian trắng cộng
+  \item[CER] Tỷ lệ lỗi ký tự (Character Error Rate)
+  \item[CI/CD] Tích hợp / Triển khai liên tục
+  \item[CLAHE] Cân bằng lược đồ xám thích nghi giới hạn tương phản
+  \item[DIP] Xử lý ảnh số (Digital Image Processing)
+  \item[HSV/LAB] Không gian màu HSV / CIE $L^*a^*b^*$
+  \item[MAD] Độ lệch tuyệt đối trung vị (Median Absolute Deviation)
+  \item[NLM] Lọc trung bình phi cục bộ (Non-Local Means)
+  \item[OCR] Nhận dạng ký tự quang học
+  \item[ORB] Oriented FAST and Rotated BRIEF
+  \item[PSNR] Tỷ số tín hiệu cực đại trên nhiễu (dB)
+  \item[RANSAC] Random Sample Consensus
+  \item[ROI] Vùng quan tâm (Region of Interest)
+  \item[S\&P] Nhiễu xung muối tiêu (Salt \& Pepper)
+  \item[SSIM] Chỉ số tương đồng cấu trúc
+  \item[WER] Tỷ lệ lỗi từ (Word Error Rate)
+\end{description}
+\end{multicols}
+
+\vspace{0.5cm}
+\begin{singlespace}
+\setlength{\parskip}{0pt}
+\tableofcontents
+\clearpage
+\listoffigures
+\vspace{0.6cm}
+\listoftables
+\end{singlespace}

@@ -1,0 +1,150 @@
+\chapter{Thực nghiệm, Đánh giá \& Thảo luận}
+
+\section{Giao thức Benchmark và Chống rò rỉ dữ liệu}
+Toàn bộ số liệu định lượng đều có thể tái lập bằng lệnh:
+\begin{lstlisting}[language=bash]
+uv run python -m noise_filter_cv.metrics.benchmark --with-ocr
+\end{lstlisting}
+với seed cố định (\texttt{seed=42}) và \texttt{rapidocr-onnxruntime==1.4.4}. Để chống rò rỉ dữ liệu, ảnh gốc được chia nghiêm ngặt theo \texttt{stem} giữa tập \textit{tuning} và tập \textit{test}: 2 ảnh tự nhiên (\texttt{chelsea\_bgr.png}, \texttt{coffee\_bgr.png}) và 4 ảnh tài liệu (\texttt{doc\_en\_stamp\_05.png}, \texttt{doc\_en\_table\_04.png}, \texttt{doc\_vi\_invoice\_01.png}, \texttt{doc\_vi\_note\_02.png}) ở cỡ chữ thân bài thực tế (16--18\,px). Pipeline khử nhiễu tuyệt đối không đọc tệp nhãn \texttt{.txt}.
+
+\section{Thí nghiệm Ablation đơn khung và Kiểm thử Stress nặng}
+Để đảm bảo công bằng, 3 bộ lọc đơn cố định (\texttt{single\_wiener}, \texttt{single\_bilateral}, \texttt{single\_nlm}) được cô lập hoàn toàn khỏi bước chuẩn hóa sáng M2 và CLAHE/Sharpen M3. Bảng~\ref{tab:single-frame-ablation} thống kê trung bình trên 4 kịch bản tài liệu đơn khung chung.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Hiệu năng trung bình trên 4 kịch bản tài liệu đơn khung chung (tổng 21 kịch bản, \texttt{seed=42}).}
+\label{tab:single-frame-ablation}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Phương pháp} & \textbf{PSNR (dB)} & \textbf{SSIM} & \textbf{Độ trễ (ms)} & \textbf{CER $\downarrow$} & \textbf{OCR Conf $\uparrow$} \\
+\midrule
+\texttt{no\_filter}                       & 9.60  & 0.1921 & 0.0   & 0.1910 & 0.9273 \\
+\texttt{single\_wiener}                   & 10.03 & 0.3758 & 200.0 & 0.1802 & 0.9381 \\
+\texttt{single\_bilateral}                & 9.75  & 0.3875 & 200.2 & 0.2154 & 0.9192 \\
+\texttt{single\_nlm}                      & 9.75  & 0.4274 & 594.5 & 0.2927 & 0.8979 \\
+\texttt{ablation\_clahe\_before}          & 18.95 & 0.7985 & 653.9 & 0.1664 & 0.9424 \\
+\texttt{ablation\_illum\_before\_denoise} & 10.94 & 0.8291 & 540.6 & 0.1452 & 0.9550 \\
+Adaptive Base (M1)                        & 10.77 & 0.8242 & 479.3 & 0.1357 & 0.9579 \\
+\textbf{Adaptive Full (M1--M3)}           & \textbf{20.04} & 0.8232 & 549.9 & \textbf{0.1336} & \textbf{0.9591} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Hai phát hiện nổi bật là: (i) đặt chuẩn hóa ánh sáng \textit{trước} khử nhiễu (\texttt{ablation\_illum\_before\_denoise}) làm PSNR tụt từ \textbf{20.04 dB} xuống \textbf{10.94 dB}; (ii) đặt CLAHE trước khử nhiễu giảm PSNR còn \textbf{18.95 dB} và chậm thêm hơn 100\,ms. Ở kịch bản stress nhiễu tổ hợp nặng ($p=0.15$, $\sigma=25$, bóng đổ $0.22$ — Bảng~\ref{tab:stress-test} và Hình~\ref{fig:tab3-cer}), \textbf{Adaptive Full (M1--M3)} giảm gần một nửa CER so với ảnh gốc (\textbf{0.185} vs.\ \textbf{0.340}), trong khi \texttt{single\_nlm} tăng vọt lên \textbf{0.575}.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Kịch bản stress nhiễu tổ hợp nặng (\texttt{document\_ocr\_stress\_p=0.15\_sigma=25}).}
+\label{tab:stress-test}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Phương pháp} & \textbf{PSNR (dB)} & \textbf{SSIM} & \textbf{Độ trễ (ms)} & \textbf{CER $\downarrow$} & \textbf{OCR Conf $\uparrow$} \\
+\midrule
+\texttt{no\_filter}              & 7.72  & 0.0619 & 0.0   & 0.3399 & 0.8327 \\
+\texttt{single\_wiener}          & 8.66  & 0.1141 & 215.7 & 0.2869 & 0.8865 \\
+\texttt{single\_bilateral}       & 7.93  & 0.0742 & 214.4 & 0.3348 & 0.8784 \\
+\texttt{single\_nlm}             & 7.91  & 0.1500 & 627.0 & 0.5753 & 0.7991 \\
+Adaptive Base (M1)               & 9.74  & \textbf{0.8502} & 749.5 & 0.1890 & 0.9118 \\
+\textbf{Adaptive Full (M1--M3)}  & \textbf{19.04} & 0.7613 & 839.8 & \textbf{0.1853} & \textbf{0.9193} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.40\textheight,keepaspectratio]{tab3/step02-chart-all-psnr.png}
+  \caption{Tab~3 (\textit{Benchmark \& Ablation Viewer}): tổng quan PSNR trên toàn bộ 21 kịch bản tái lập (\texttt{seed=42}).}
+  \label{fig:tab3-all-psnr}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.40\textheight,keepaspectratio]{tab3/step04-filter-shadow-cer.png}
+  \caption{Tab~3 (\textit{Benchmark \& Ablation Viewer}): đối chiếu CER trên nhóm bóng đổ và nhiễu phối hợp, làm rõ sự suy giảm mạnh của \texttt{single\_nlm}.}
+  \label{fig:tab3-cer}
+\end{figure}
+
+\section{Đánh đổi Độ trễ (Latency) và Chất lượng phục hồi}
+Bảng~\ref{tab:single-frame-ablation} và Bảng~\ref{tab:stress-test} cho thấy đường biên đánh đổi rõ ràng trên CPU:
+\begin{itemize}
+  \setlength{\itemsep}{2pt}
+  \item \textbf{Baseline nhẹ} (\texttt{single\_wiener} $\approx 200$\,ms, \texttt{single\_bilateral} $\approx 200$\,ms) chạy nhanh nhưng dừng dưới \textbf{10.1 dB} PSNR trên tài liệu có bóng đổ.
+  \item \textbf{Baseline nặng} (\texttt{single\_nlm} $\approx 595$--$627$\,ms) chậm hơn gần $3\times$ nhưng vẫn rớt xuống \textbf{7.91 dB} PSNR và \textbf{0.575} CER dưới nhiễu nặng.
+  \item \textbf{Adaptive Full (M1--M3)} trung bình \textbf{549.9 ms} — \textit{nhanh hơn} cố định \texttt{single\_nlm} — đồng thời đạt \textbf{20.04 dB} PSNR và CER tốt nhất (\textbf{0.1336} chung / \textbf{0.185} stress) nhờ tự bỏ qua bước nặng trên ảnh nhẹ/sạch.
+\end{itemize}
+
+\section{Đánh giá chụp liên tiếp đa khung (Burst)}
+Trên 3 kịch bản Burst tài liệu, phục hồi thích nghi nâng PSNR trung bình từ \textbf{9.10 dB} (\texttt{no\_filter}) lên \textbf{15.58 dB}. Các phép đo trực tiếp trên Tab~2 Burst Lab (Bảng~\ref{tab:burst-summary} và Hình~\ref{fig:tab2-heavy-shake}) xác nhận hiệu ứng giảm nhiễu $\sigma/\sqrt{N}$ và cơ chế fallback an toàn.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.40\textheight,keepaspectratio]{tab2/step04-heavy-shake-7frames.png}
+  \caption{Tab~2 (\textit{Burst 7 khung rung mạnh}): ORB + Homography căn chỉnh độ rung $5.5$\,px ở sáng $50\%$, giảm $\hat{\sigma}$ từ $28.0$ xuống \textbf{6.39} ($>4\times$) trong \textbf{378 ms}.}
+  \label{fig:tab2-heavy-shake}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Kết quả đo thực tế trên Tab~2 Burst Lab với các chuỗi chụp tay thiếu sáng.}
+\label{tab:burst-summary}
+\begin{tabular}{@{}p{4.3cm}p{3.4cm}ccc@{}}
+\toprule
+\textbf{Kịch bản Burst} & \textbf{Phương pháp căn chỉnh} & \textbf{$\hat{\sigma}$ Trước $\rightarrow$ Sau} & \textbf{Độ trễ} & \textbf{Tác động OCR} \\
+\midrule
+5 khung, thiếu sáng ($0.65$)    & ORB + Homography           & $20.0 \rightarrow \mathbf{5.76}$ & 400.4 ms & CER $0.011 \rightarrow 0.005$ \\
+7 khung, rung $5.5$\,px ($0.50$) & ORB + Homography           & $28.0 \rightarrow \mathbf{6.39}$ & 378.0 ms & Giảm $>4\times$ nhiễu \\
+2 khung (Fallback $<3$)         & Đơn khung (\texttt{nlm})   & $20.0 \rightarrow 20.01$         & 408.8 ms & An toàn, không crash \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Đánh giá OCR song ngữ (Tiếng Anh vs.\ Tiếng Việt)}
+Mô hình nhận dạng mặc định của \texttt{rapidocr-onnxruntime} (\texttt{PP-OCRv4 ch}, profile \texttt{ch\_v4}) đọc tốt tiếng Anh/số nhưng hay rơi dấu thanh tiếng Việt. Bổ sung profile \texttt{PP-OCRv6 vi} (\texttt{vi\_v6}, tải lười kèm kiểm tra SHA-256) giúp khắc phục rõ rệt khoảng cách này (Bảng~\ref{tab:ocr-lang}, Hình~\ref{fig:tab3-en-vi} và Hình~\ref{fig:vi-compare}).
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Độ chính xác OCR phân tách theo ngôn ngữ trên 14 lượt suy biến mỗi ngôn ngữ.}
+\label{tab:ocr-lang}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+\textbf{Ngôn ngữ / Profile} & \textbf{Phương pháp} & \textbf{Lượt} & \textbf{CER $\downarrow$} & \textbf{WER $\downarrow$} & \textbf{OCR Conf $\uparrow$} \\
+\midrule
+EN (\texttt{ch\_v4} mặc định) & \texttt{no\_filter}             & 14 & 0.0695 & 0.2538 & 0.9576 \\
+EN (\texttt{ch\_v4} mặc định) & \textbf{Adaptive Full (M1--M3)} & 14 & \textbf{0.0183} & \textbf{0.1443} & \textbf{0.9835} \\
+\addlinespace
+VI (\texttt{ch\_v4} mặc định) & \texttt{no\_filter}             & 14 & 0.2428 & 0.8857 & 0.9469 \\
+VI (\texttt{ch\_v4} mặc định) & Adaptive Full (M1--M3)          & 14 & 0.2304 & 0.8702 & 0.9467 \\
+\addlinespace
+VI (\texttt{vi\_v6} tùy chọn) & \texttt{no\_filter}             & 14 & 0.1118 & 0.4701 & — \\
+VI (\texttt{vi\_v6} tùy chọn) & \textbf{Adaptive Full (M1--M3)} & 14 & \textbf{0.0520} & \textbf{0.2601} & \textbf{0.9165} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.40\textheight,keepaspectratio]{tab3/step05-ocr-en-vi-breakdown.png}
+  \caption{Tab~3 (\textit{Phân tách OCR EN vs.\ VI}): bảng tổng hợp song ngữ và ma trận kết quả 99 dòng.}
+  \label{fig:tab3-en-vi}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.42\textheight,keepaspectratio]{tab1/step07b-vi-chv4-vs-viv6.png}
+  \caption{So sánh trực tiếp trên hóa đơn tiếng Việt sạch \texttt{doc\_vi\_invoice\_01.png}: chuyển từ \texttt{ch\_v4} (\texttt{CER = 0.212}) sang \texttt{vi\_v6} (\texttt{CER = 0.082}) giảm lỗi gần $2.6\times$.}
+  \label{fig:vi-compare}
+\end{figure}
+
+\section{Thảo luận: Phát hiện chẩn đoán}
+Trên hóa đơn tiếng Anh \texttt{doc\_en\_invoice\_01.png}, \texttt{PP-OCRv4 ch} đôi khi đọc \texttt{INVOICE} thành \texttt{1NV0ICE}. Quét tham số \texttt{sharpening.amount} $\in \{0.0, 0.4, 0.7, 0.8, 1.0, 1.2, 1.5\}$ đều cho cùng kết quả \texttt{1NV0ICE} (trong khi $0.4/0.7/1.5$ hạ CER toàn trang xuống \textbf{0.0107}), khẳng định hiện tượng bắt nguồn từ nhầm lẫn hình dáng ký tự (\texttt{I}/\texttt{1}, \texttt{O}/\texttt{0}) của bộ nhận dạng không từ điển chứ không phải do làm sắc quá mức. Tương tự, trên hóa đơn tiếng Việt sạch, \texttt{ch\_v4} báo điểm tin cậy cao hơn (\textbf{0.962} so với \textbf{0.938} của \texttt{vi\_v6}) dù rơi gần hết dấu thanh — chứng minh không thể chỉ dựa vào \textit{raw OCR confidence} mà bắt buộc đánh giá bằng CER/WER so với đáp án gốc.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.40\textheight,keepaspectratio]{tab4/step03-results-kpis-table-exports.png}
+  \caption{Tab~4 (\textit{Batch \& Multi-Page PDF}): xử lý lô hỗn hợp (PDF tiếng Anh 2 trang + ảnh tiếng Việt có bóng) kèm xuất PDF gộp và ZIP cấu trúc.}
+  \label{fig:tab4-batch}
+\end{figure}

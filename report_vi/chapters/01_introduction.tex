@@ -1,0 +1,47 @@
+\chapter{Giới thiệu}
+
+\section{Đặt vấn đề và động lực nghiên cứu}
+Quá trình số hóa tài liệu vật lý như hóa đơn, biên lai, biểu mẫu và giáo trình bằng điện thoại hoặc máy quét phổ thông thường tạo ra \textit{suy biến ảnh phối hợp}. Khác với các bài thử nghiệm đơn lẻ, ảnh chụp thực tế thường chứa đồng thời:
+\begin{itemize}
+  \setlength{\itemsep}{2pt}
+  \item \textbf{Nhiễu xung muối tiêu (Salt \& Pepper):} các điểm ảnh bão hòa đen ($0$) và trắng ($255$) rời rạc do lỗi cảm biến hoặc truyền dẫn.
+  \item \textbf{Nhiễu cảm biến Gaussian:} các hạt nhiễu cộng xuất hiện mạnh khi chụp thiếu sáng hoặc đẩy ISO cao.
+  \item \textbf{Ánh sáng không đều và bóng đổ:} vùng tối chéo do đèn bàn hoặc hiệu ứng tối góc (\textit{vignetting}) làm mất đồng nhất nền giấy.
+  \item \textbf{Rung tay và nghiêng hình học:} độ lệch giữa các khung khi chụp liên tiếp, trang bị nghiêng góc nhỏ hoặc méo phối cảnh 4 góc.
+\end{itemize}
+
+Áp dụng cố định một bộ lọc duy nhất thất bại theo hai cách. Thứ nhất, \textit{lọc mù} trên ảnh sạch làm mờ nét chữ mảnh, dấu câu và dấu thanh tiếng Việt. Thứ hai, \textit{đảo sai thứ tự xử lý} trên nhiễu hỗn hợp làm suy giảm nặng độ chính xác OCR: điển hình, chạy cố định \texttt{single\_nlm} trên tài liệu suy biến nặng ($p = 0.15$, $\sigma = 25$, bóng đổ) khiến CER vọt lên \textbf{0.575} — tệ hơn cả khi không lọc (\textbf{0.340}).
+
+\section{Mục tiêu đề tài}
+Thuộc đề tài đăng ký \textbf{\reportTitle} (\textit{\reportTitleEn}), đồ án đặt ra 4 mục tiêu kỹ thuật cụ thể:
+\begin{enumerate}
+  \setlength{\itemsep}{2pt}
+  \item \textbf{Lõi xử lý ảnh cổ điển thuần túy:} Xây dựng bộ phân loại nhiễu và định tuyến lọc thích nghi bằng Python/OpenCV/SciPy, sử dụng \textbf{không mô hình deep-learning} trong lõi khử nhiễu mặc định (\texttt{src/noise\_filter\_cv/}).
+  \item \textbf{Bảo toàn ảnh sạch (Auto-Skip):} Đảm bảo tài liệu sạch kích hoạt 0 bộ lọc (\texttt{Filters Run = 0}), tránh làm mờ và lãng phí tính toán.
+  \item \textbf{Đánh giá tái lập, chống rò rỉ dữ liệu:} Xây dựng công cụ benchmark đo PSNR, SSIM, độ trễ, CER, WER và OCR Confidence với quy tắc chia tách tập \textit{tuning/test} nghiêm ngặt theo tên tài liệu (\texttt{stem}).
+  \item \textbf{Giao diện kiểm chứng trực quan \& triển khai thực tế:} Cung cấp ứng dụng web 4 tab Streamlit + Plotly (\textit{X-Ray Studio}) cho phép soi từng bước lọc, chạy thử Burst, xem biểu đồ benchmark, xử lý lô PDF nhiều trang và triển khai trực tuyến.
+\end{enumerate}
+
+\section{Đóng góp chính và liên kết tài nguyên}
+Bảng~\ref{tab:deliverables} tổng hợp các sản phẩm bàn giao chính của đồ án. Toàn bộ mã nguồn, cấu hình, bộ kiểm thử và tài liệu hướng dẫn đều được công khai để kiểm chứng.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Tổng hợp sản phẩm bàn giao và đường dẫn truy cập của đồ án}
+\label{tab:deliverables}
+\begin{tabular}{@{}p{4.2cm}p{9.6cm}@{}}
+\toprule
+\textbf{Sản phẩm bàn giao} & \textbf{Chi tiết / Đường dẫn truy cập} \\
+\midrule
+Kho mã nguồn GitHub & \url{https://github.com/duhoangphi2602/adaptive-noise-filter-cv} \\
+Ứng dụng Web Live   & \url{https://ocr-filter-studio.streamlit.app/} (4 tab tương tác) \\
+Lõi DIP cổ điển     & Phân loại đa nhãn, Adaptive Median, Wiener, Bilateral, NLM, Burst, M2 LAB, M3 Auto-CLAHE/Unsharp, Hình học tùy chọn \\
+Bộ kiểm thử tự động & 166 test pass (1 test ONNX tùy chọn skip), coverage 91.68\%, 0 lỗi Ruff \\
+Tài liệu hướng dẫn demo & 4 bộ hướng dẫn (Markdown + Word DOCX) kèm 33 ảnh infographic chú thích \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Bố cục báo cáo}
+Báo cáo gồm 5 chương: \textbf{Chương 2} đối chiếu trực tiếp hệ thống với 14 bài giảng môn \textit{Xử lý ảnh} (PTIT HCM) và trình bày đầy đủ công thức toán học. \textbf{Chương 3} mô tả kiến trúc pipeline thích nghi, bảng tham số cấu hình, 4 tab X-Ray Studio, các phần mở rộng tùy chọn và quy trình kiểm thử/CI/deploy. \textbf{Chương 4} trình bày kết quả ablation, stress-test, đánh đổi tốc độ, Burst và OCR song ngữ EN/VI. \textbf{Chương 5} tổng kết đóng góp, hạn chế và hướng phát triển.
