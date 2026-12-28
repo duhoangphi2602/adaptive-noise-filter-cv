@@ -1,0 +1,21 @@
+\chapter{Giới thiệu đề tài}
+
+\section{Đặt vấn đề và động lực}
+Trong thực tế số hóa hóa đơn, biên lai và văn bản hành chính, ảnh chụp bằng điện thoại hoặc máy quét giá rẻ thường suy biến đồng thời bởi nhiều nguồn nhiễu khác nhau: nhiễu xung muối tiêu (\textit{Salt \& Pepper}), nhiễu cảm biến Gaussian, bóng đổ đèn bàn không đều, rung tay khi chụp thiếu sáng và nghiêng góc phối cảnh.
+
+Khi áp dụng một bộ lọc cố định cho mọi loại ảnh, hai vấn đề nghiêm trọng thường xảy ra:
+\begin{itemize}
+  \item \textbf{Lọc mù trên ảnh sạch:} làm mờ nét chữ mảnh và dấu phụ tiếng Việt.
+  \item \textbf{Sai thứ tự lọc trên nhiễu kép:} ví dụ áp dụng \texttt{single\_nlm} trên ca stress nặng ($p=0.15, \sigma=25$) khiến CER tăng vọt lên \textbf{0.575}, tệ hơn cả ảnh gốc không lọc (\textbf{0.340}).
+\end{itemize}
+
+\section{Mục tiêu đồ án}
+\begin{enumerate}
+  \item Xây dựng lõi phân loại nhiễu đa nhãn và phục hồi ảnh tài liệu \textbf{100\% xử lý ảnh số cổ điển} (0 mô hình AI/DL trong \texttt{src/noise\_filter\_cv/}).
+  \item Tự động \textbf{Auto-Skip} hoàn toàn khi ảnh sạch (\texttt{Filters Run = 0}).
+  \item Thiết lập bộ đánh giá chuẩn (PSNR, SSIM, Latency, CER, WER, OCR Confidence) tách biệt dữ liệu \textit{tuning/test} để chống rò rỉ dữ liệu.
+  \item Xây dựng ứng dụng trực quan \textbf{Document Denoising \& X-Ray Studio} 4 tab bằng Streamlit + Plotly và triển khai trực tuyến phục vụ trình diễn.
+\end{enumerate}
+
+\section{Phạm vi và bố cục báo cáo}
+Báo cáo được tổ chức thành 5 chương: Chương 1 trình bày đặt vấn đề và mục tiêu; Chương 2 ánh xạ cơ sở lý thuyết môn Xử lý ảnh số; Chương 3 mô tả kiến trúc hệ thống \texttt{v0.3.0}; Chương 4 phân tích kết quả benchmark và ablation thực nghiệm; Chương 5 tổng kết và nêu hướng phát triển.

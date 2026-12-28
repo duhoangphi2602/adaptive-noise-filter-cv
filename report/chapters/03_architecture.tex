@@ -1,0 +1,31 @@
+\chapter{Kiến trúc hệ thống \& Triển khai}
+
+\section{Luồng xử lý thích nghi (\texttt{M1--M3} và \texttt{v0.3.0})}
+Mọi ảnh đầu vào đều được chuẩn hóa nội bộ về \texttt{float32 [0, 1]} và khôi phục chính xác \texttt{dtype}/shape gốc ở đầu ra. Chuỗi xử lý chuẩn theo thứ tự:
+\begin{enumerate}
+  \item \textbf{Geometry (opt-in, \texttt{v0.3.0}):} \textit{Perspective Crop} 4 góc (trước \texttt{M1}) và \textit{Deskew} $\pm 15^\circ$ (sau \textit{Adaptive Median} để nội suy \texttt{INTER\_CUBIC} không làm loang đốm xung S\&P).
+  \item \textbf{M1 — Noise Classification \& Stroke Guard:} Phát hiện nhiễu xung S\&P (tách nét chữ mảnh/dấu tiếng Việt bằng \textit{Connected Components}) và ước lượng mức nhiễu Gaussian $\hat{\sigma}$ bằng 2D Haar Wavelet MAD.
+  \item \textbf{Sequential Denoising \& Gaussian Router:} Nếu có S\&P thì chạy \textit{Adaptive Median} trước, ước lượng lại $\hat{\sigma}$, rồi định tuyến tự động giữa \texttt{wiener}, \texttt{bilateral} hoặc \texttt{nlm}.
+  \item \textbf{M2 — Illumination Normalization:} Làm phẳng bóng đèn bàn trên kênh $L$ của LAB \textbf{sau} khi đã khử nhiễu nhằm tránh khuếch đại nhiễu vùng tối.
+  \item \textbf{M3 — Auto-CLAHE \& Unsharp Mask:} Chỉ kích hoạt CLAHE khi độ sáng hoặc tương phản thấp, sau đó làm sắc nét nhẹ biên ký tự với \textit{soft coring}.
+\end{enumerate}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.96\textwidth]{tab1/step03b-split-spmask-export.png}
+  \caption{Minh họa trực quan Tab 1 (\textit{Document Studio \& X-Ray}): chế độ Split Comparison kết hợp lớp phủ S\&P Mask (21,735 px).}
+  \label{fig:tab1-split-spmask}
+\end{figure}
+
+\section{Chế độ Burst đa khung (\texttt{3--7 Frames})}
+Khi chụp cầm tay thiếu sáng, hệ thống áp dụng cơ chế fallback 3 tầng:
+\texttt{burst\_orb\_homography} $\rightarrow$ \texttt{burst\_phase\_correlation} $\rightarrow$ \texttt{burst\_fallback\_single\_frame} (khi $<3$ khung, không crash). Phép gộp trung bình làm giảm mạnh $\hat{\sigma}$ trước khi chuyển sang bộ lọc đơn nhẹ hơn (\texttt{wiener}) và M2.
+
+\section{Ứng dụng Demo 4 Tab (X-Ray Studio)}
+Tầng giao diện đặt tách biệt trong \texttt{app/} (phụ thuộc 1 chiều vào \texttt{noise\_filter\_cv}) gồm 4 trang trên thanh điều hướng đỉnh:
+\begin{itemize}
+  \item \textbf{Tab 1 — Document Studio \& X-Ray:} Split Comparison, lớp phủ S\&P Mask, Loupe \texttt{2x/4x} (\texttt{32--256 px}), X-Ray trace và OCR Diff.
+  \item \textbf{Tab 2 — Burst Document Lab:} Căn chỉnh 3--7 khung cầm tay, so sánh 3 cột và fallback $<3$ khung.
+  \item \textbf{Tab 3 — Benchmark \& Ablation Viewer:} Biểu đồ Plotly tương tác, Live Quick Run, phân tách EN vs VI và xuất \texttt{XLSX/CSV/JSON}.
+  \item \textbf{Tab 4 — Batch \& Multi-Page PDF:} Xử lý lô ảnh/PDF (\texttt{pypdfium2}), Signature Guard và xuất PDF gộp / Batch ZIP.
+\end{itemize}

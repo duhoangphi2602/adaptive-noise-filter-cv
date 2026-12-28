@@ -1,0 +1,59 @@
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{singlespace}
+
+% --- Khung viền đôi chuẩn bìa báo cáo PTIT ---
+\begin{tikzpicture}[remember picture, overlay]
+  \draw[line width=2.2pt, color=ptitnavy]
+    ($(current page.north west) + (2.0cm, -1.5cm)$)
+    rectangle
+    ($(current page.south east) + (-1.5cm, 1.5cm)$);
+  \draw[line width=0.8pt, color=ptitred]
+    ($(current page.north west) + (2.18cm, -1.68cm)$)
+    rectangle
+    ($(current page.south east) + (-1.68cm, 1.68cm)$);
+\end{tikzpicture}
+
+\begin{center}
+  \vspace*{0.3cm}
+  {\fontsize{13}{16}\selectfont BỘ THÔNG TIN VÀ TRUYỀN THÔNG\par}
+  \vspace{0.12cm}
+  {\fontsize{13.5}{16}\selectfont\bfseries\color{ptitnavy} HỌC VIỆN CÔNG NGHỆ BƯU CHÍNH VIỄN THÔNG\par}
+  \vspace{0.12cm}
+  {\fontsize{12}{15}\selectfont\bfseries\color{ptitred} \reportFaculty\par}
+
+  \vspace{0.3cm}
+  \textcolor{ptitred}{\rule{6.5cm}{1.2pt}}
+
+  \vspace{0.9cm}
+  % --- Logo chính thức PTIT ---
+  \includegraphics[width=3.8cm]{ptit_logo.png}
+
+  \vspace{0.9cm}
+  {\fontsize{14}{18}\selectfont\bfseries BÁO CÁO ĐỒ ÁN MÔN HỌC\par}
+  \vspace{0.2cm}
+  {\fontsize{13}{17}\selectfont\bfseries\color{ptitnavy} \reportCourse\par}
+
+  \vspace{0.8cm}
+  {\fontsize{12}{16}\selectfont\color{ptitslate} ĐỀ TÀI:\par}
+  \vspace{0.25cm}
+  {\fontsize{21}{26}\selectfont\bfseries\color{ptitred} \reportTitle\par}
+  \vspace{0.25cm}
+  {\fontsize{13}{18}\selectfont\bfseries\color{ptitnavy} \reportSubtitle\par}
+
+  \vspace{1.2cm}
+  \renewcommand{\arraystretch}{1.35}
+  \begin{tabular}{@{}ll@{}}
+    \textbf{Giảng viên hướng dẫn:} & \reportInstructor \\
+    \textbf{Sinh viên / Nhóm thực hiện:} & \reportStudent \\
+    \textbf{Mã sinh viên:} & \reportStudentID \\
+    \textbf{Lớp:} & \reportClass \\
+    \textbf{Live Demo:} & \href{https://ocr-filter-studio.streamlit.app/}{ocr-filter-studio.streamlit.app} \\
+  \end{tabular}
+
+  \vfill
+  {\fontsize{12}{15}\selectfont\bfseries\color{ptitnavy} \reportLocationYear\par}
+  \vspace*{0.2cm}
+\end{center}
+\end{singlespace}
+\end{titlepage}

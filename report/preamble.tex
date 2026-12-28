@@ -1,0 +1,118 @@
+% ==============================================================================
+% preamble.tex — Cấu hình chung cho Báo cáo đồ án PTIT (LuaLaTeX + fontspec)
+% Biên dịch chuẩn trên cả TeX Live (Linux/macOS) lẫn MiKTeX (Windows).
+% ==============================================================================
+
+% ---- Font tiếng Việt đầy đủ dấu (không cần vietnam.ldf) ----
+\usepackage{fontspec}
+\setmainfont{Liberation Serif}
+\setsansfont{Liberation Sans}
+\setmonofont{Liberation Mono}[Scale=0.88]
+
+% ---- Khổ giấy A4 & lề chuẩn đóng quyển học thuật ----
+\usepackage[
+  a4paper,
+  top=2.5cm,
+  bottom=2.5cm,
+  left=3.0cm,
+  right=2.0cm,
+  headheight=15pt
+]{geometry}
+
+% ---- Giãn dòng & đoạn văn ----
+\usepackage{setspace}
+\onehalfspacing
+\setlength{\parindent}{1.0cm}
+\setlength{\parskip}{4pt}
+
+% ---- Toán học, bảng biểu, hình ảnh ----
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\graphicspath{{assets/}{../docs/demo-guides/images/}}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{subcaption}
+\usepackage{tikz}
+\usetikzlibrary{calc}
+
+% ---- Màu sắc nhận diện PTIT & học thuật ----
+\usepackage{xcolor}
+\definecolor{ptitred}{HTML}{C8102E}
+\definecolor{ptitnavy}{HTML}{0F172A}
+\definecolor{ptitslate}{HTML}{475569}
+\definecolor{codebg}{HTML}{F8FAFC}
+\definecolor{codeframe}{HTML}{CBD5E1}
+
+% ---- Việt hóa tiêu đề mặc định ----
+\renewcommand{\contentsname}{Mục lục}
+\renewcommand{\listfigurename}{Danh mục hình ảnh}
+\renewcommand{\listtablename}{Danh mục bảng biểu}
+\renewcommand{\chaptername}{Chương}
+\renewcommand{\figurename}{Hình}
+\renewcommand{\tablename}{Bảng}
+\renewcommand{\bibname}{Tài liệu tham khảo}
+
+% ---- Tiêu đề chương/mục gọn gàng ----
+\usepackage{titlesec}
+\titleformat{\chapter}[display]
+  {\normalfont\bfseries\color{ptitnavy}}
+  {\Large\color{ptitred}\chaptername\ \thechapter}
+  {6pt}
+  {\huge}
+\titlespacing*{\chapter}{0pt}{-10pt}{18pt}
+
+\titleformat{\section}
+  {\normalfont\Large\bfseries\color{ptitnavy}}{\thesection}{0.8em}{}
+\titleformat{\subsection}
+  {\normalfont\large\bfseries\color{ptitslate}}{\thesubsection}{0.7em}{}
+
+% ---- Header & Footer ----
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{ptitslate}\textit{Báo cáo đồ án Xử lý ảnh số — Adaptive Noise Filter CV (v0.3.0)}}
+\fancyhead[R]{\small\color{ptitred}\textbf{PTIT}}
+\fancyfoot[C]{\small\color{ptitslate}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% ---- Code listing (Python / YAML) ----
+\usepackage{listings}
+\lstset{
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{codeframe},
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{ptitred}\bfseries,
+  commentstyle=\color{ptitslate}\itshape,
+  stringstyle=\color{blue!60!black},
+  breaklines=true,
+  showstringspaces=false,
+  numbers=left,
+  numberstyle=\tiny\color{ptitslate},
+  numbersep=8pt,
+  tabsize=4
+}
+
+% ---- Hyperlink & Bookmark PDF ----
+\usepackage[
+  colorlinks=true,
+  linkcolor=ptitnavy,
+  citecolor=ptitred,
+  urlcolor=blue!65!black,
+  bookmarks=true,
+  bookmarksnumbered=true
+]{hyperref}
+
+% ---- Lệnh tiện ích thông tin bìa (sửa tại main.tex) ----
+\newcommand{\reportCourse}{XỬ LÝ ẢNH SỐ (DIGITAL IMAGE PROCESSING)}
+\newcommand{\reportTitle}{ADAPTIVE NOISE FILTER CV (v0.3.0)}
+\newcommand{\reportSubtitle}{Phân loại nhiễu tự động \& Phục hồi ảnh tài liệu cho OCR\\bằng Xử lý ảnh số cổ điển}
+\newcommand{\reportStudent}{[Điền họ tên sinh viên / nhóm]}
+\newcommand{\reportStudentID}{[Điền mã sinh viên]}
+\newcommand{\reportClass}{[Điền lớp]}
+\newcommand{\reportInstructor}{[Điền tên giảng viên hướng dẫn]}
+\newcommand{\reportFaculty}{KHOA CÔNG NGHỆ THÔNG TIN}
+\newcommand{\reportLocationYear}{HÀ NỘI — 2026}
