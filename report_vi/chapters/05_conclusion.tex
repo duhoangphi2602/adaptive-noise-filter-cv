@@ -1,0 +1,30 @@
+\chapter{Kết luận \& Hướng phát triển}
+
+\section{Tổng kết kết quả đạt được}
+Đồ án đã thiết kế, cài đặt và kiểm chứng thành công hệ thống \textbf{\reportTitle} (\textit{\reportTitleEn}) — một giải pháp Xử lý ảnh số cổ điển hoàn chỉnh, gắn kết chặt chẽ lý thuyết môn học PTIT HCM với bài toán phục hồi tài liệu cho OCR:
+\begin{itemize}
+  \setlength{\itemsep}{0pt}
+  \setlength{\parskip}{0pt}
+  \item \textbf{Lõi cổ điển thích nghi:} Phân biệt chính xác ảnh sạch, Salt \& Pepper, Gaussian và nhiễu hỗn hợp qua \textit{Stroke Guard} và 2D Haar Wavelet MAD; bảo toàn ảnh sạch bằng \textit{Auto-Skip} (\texttt{Filters Run = 0}).
+  \item \textbf{Hiệu quả định lượng rõ rệt:} Nâng PSNR trung bình đơn khung từ \textbf{9.60 dB} lên \textbf{20.04 dB}, giảm gần nửa CER stress nặng (\textbf{0.340} $\rightarrow$ \textbf{0.185}), hạ nhiễu Burst $>4\times$ và kéo CER tiếng Việt suy biến xuống \textbf{0.0520} (\texttt{PP-OCRv6 vi}).
+  \item \textbf{Chất lượng kỹ thuật chuẩn mực:} Đạt \textbf{166 test pass} (1 test ONNX tùy chọn skip khi thiếu file weights; \textbf{91.68\%} coverage), \textbf{0 lỗi Ruff}, CI Ubuntu/Windows/Docker, cô lập \texttt{uv.lock} và triển khai live tại \url{https://ocr-filter-studio.streamlit.app/}.
+  \item \textbf{Minh bạch \& sẵn sàng trình diễn:} X-Ray Studio 4 tab, hỗ trợ xuất đa định dạng (\texttt{PNG}, \texttt{JPG}, \texttt{PDF}, \texttt{TXT}, \texttt{MD}, \texttt{DOCX}, \texttt{XLSX}, \texttt{CSV}, \texttt{JSON}, \texttt{ZIP}) và 4 bộ hướng dẫn infographic.
+\end{itemize}
+
+\section{Hạn chế hiện tại}
+\begin{itemize}
+  \setlength{\itemsep}{0pt}
+  \setlength{\parskip}{0pt}
+  \item \textbf{Tốc độ trên ảnh độ phân giải lớn:} Non-Local Means (\texttt{nlm}) vẫn chậm hơn trên CPU ($\sim$600--840\,ms) so với Wiener hoặc Bilateral.
+  \item \textbf{Khoảng trắng tiêu đề tiếng Việt in hoa:} \texttt{PP-OCRv6 vi} khôi phục dấu tốt nhưng đôi khi dính khoảng trắng ở dòng tiêu đề in hoa (khiến WER cao hơn CER).
+  \item \textbf{Độ đa dạng dữ liệu thực tế:} Hóa đơn giấy nhiệt phai mờ, con dấu chồng nặng lên chữ và mờ do rung máy vật lý cần thêm bộ dữ liệu chụp thật.
+\end{itemize}
+
+\section{Hướng phát triển}
+\begin{enumerate}
+  \setlength{\itemsep}{0pt}
+  \setlength{\parskip}{0pt}
+  \item \textbf{Tăng tốc biên (C++/ARM):} Chuyển các vòng lặp nóng (Adaptive Median, NLM, ước lượng nền sáng) sang C++/SIMD hoặc bo mạch nhúng ARM.
+  \item \textbf{Hậu xử lý OCR nhẹ:} Bổ sung từ điển / tách khoảng trắng cho tiêu đề tiếng Việt in hoa và trường số trên hóa đơn.
+  \item \textbf{Mở rộng bộ dữ liệu thực tế:} Thu thập bộ ảnh chụp smartphone đa điều kiện ánh sáng (hóa đơn, hợp đồng đóng dấu, biểu mẫu nghiêng).
+\end{enumerate}

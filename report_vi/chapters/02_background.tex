@@ -1,0 +1,112 @@
+\chapter{Cơ sở lý thuyết \& Ánh xạ môn học}
+
+Mọi thuật toán khử nhiễu, tiền xử lý và căn chỉnh trong \texttt{noise\_filter\_cv} đều được xây dựng trực tiếp từ tài liệu bài giảng môn \textbf{Xử lý ảnh} tại PTIT Cơ sở TP. Hồ Chí Minh~\cite{huynh2025dip}, kết hợp tài liệu kinh điển~\cite{gonzalez2018digital,bradski2000opencv}.
+
+\section{Ánh xạ 14 bài giảng môn học vào các mô-đun dự án}
+Bảng~\ref{tab:course-mapping} liên kết nội dung từng chương học với đúng file mã nguồn tương ứng trong kho dự án.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Ánh xạ bài giảng môn \textit{Xử lý ảnh}~\cite{huynh2025dip} với các mô-đun trong hệ thống}
+\label{tab:course-mapping}
+\begin{tabular}{@{}p{4.6cm}p{4.0cm}p{5.6cm}@{}}
+\toprule
+\textbf{Chủ đề bài giảng} & \textbf{Mô-đun dự án} & \textbf{Cơ chế áp dụng} \\
+\midrule
+Biến đổi điểm ảnh (Ch.~2) & \texttt{pipeline.py}, \texttt{clahe.py} & Chuẩn hóa \texttt{float32 [0,1]}, cắt ngưỡng dải động, soft-coring. \\
+Kết hợp ảnh (Ch.~3) & \texttt{filters/burst.py} & Lấy trung bình đa khung ($3$--$7$ ảnh) giảm nhiễu theo $\approx \sqrt{N}$. \\
+Lược đồ xám (Ch.~4) & \texttt{preprocessing/clahe.py} & Thống kê độ sáng/tương phản và CLAHE có điều kiện~\cite{zuiderveld1994clahe}. \\
+Không gian màu (Ch.~5) & \texttt{illumination.py} & Cân bằng sáng trên kênh $L$ (CIE LAB), giữ nguyên màu mực \& con dấu. \\
+Phân vùng \& ngưỡng (Ch.~6) & \texttt{classifier/detector.py} & Tách mặt nạ điểm tối/sáng ứng viên xung và chọn vùng nền phẳng. \\
+Hình thái học (Ch.~7) & \texttt{classifier/detector.py} & Thành phần liên thông (\textit{Stroke Guard}) phân tách xung và nét chữ. \\
+Lọc tuyến tính / phi tuyến (Ch.~8) & \texttt{filters/*.py} & Adaptive Median, Wiener, Bilateral~\cite{tomasi1998bilateral}, Non-Local Means~\cite{buades2005nlm}. \\
+So khớp mẫu (Ch.~9) & \texttt{filters/burst.py} & Fallback căn chỉnh tương quan khi thiếu điểm đặc trưng. \\
+Phát hiện biên (Ch.~11) & \texttt{geometry.py} & Canny~\cite{canny1986computational} trích xuất đường bao 4 góc trang tài liệu. \\
+Điểm đặc trưng \& khớp ảnh (Ch.~12--14) & \texttt{filters/burst.py} & ORB~\cite{rublee2011orb} + RANSAC homography căn chỉnh chuỗi chụp tay Burst. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Mô hình suy biến và nhiễu ảnh tài liệu}
+Gọi $I(x,y) \in [0,1]$ là ảnh gốc đã chuẩn hóa và $\tilde{I}(x,y)$ là ảnh quan sát bị suy biến. Quá trình suy biến tổng hợp được mô hình hóa bởi:
+\begin{equation}
+  \tilde{I}(x,y) = \mathcal{S}_{p}\!\Big(\mathrm{clip}\big(B(x,y)\, I(x,y) + \eta(x,y),\; 0,\; 1\big)\Big),
+\end{equation}
+trong đó $B(x,y) \in (0,1]$ biểu diễn trường chiếu sáng không đều (bóng đổ chéo hoặc tối góc), $\eta(x,y) \sim \mathcal{N}(0, \sigma^2)$ là nhiễu Gaussian trắng cộng (AWGN), và $\mathcal{S}_{p}(\cdot)$ thay thế tỷ lệ $p$ điểm ảnh bằng giá trị bão hòa $0$ (\textit{pepper}) hoặc $1$ (\textit{salt}).
+
+\section{Các công thức ước lượng và bộ lọc cốt lõi}
+
+\subsection{Phát hiện Salt \& Pepper và Cơ chế bảo vệ nét chữ (Stroke Guard)}
+Các điểm xung ứng viên được trích xuất trên ảnh xám $Y \in [0, 255]$ bằng cách kết hợp ngưỡng bão hòa cực trị và độ lệch so với trung vị $3\times 3$ (\texttt{median\_diff\_threshold} $= 40$):
+\begin{equation}
+  M_{\mathrm{pep}}(x,y) = \mathbf{1}\!\big[Y \le 5 \;\land\; |Y - \mathrm{med}_3(Y)| \ge 40\big], \qquad
+  M_{\mathrm{salt}}(x,y) = \mathbf{1}\!\big[Y \ge 250 \;\land\; |Y - \mathrm{med}_3(Y)| \ge 40\big].
+\end{equation}
+Trên hóa đơn nền trắng, nét chữ mảnh và dấu tiếng Việt có thể thỏa mãn $M_{\mathrm{pep}}$. Cơ chế \textit{Stroke Guard} loại bỏ nhầm lẫn bằng cách tạo mặt nạ tối/sáng ($Y \le 25$ và $Y \ge 230$), chạy phân tích \textit{thành phần liên thông} 8 hướng và chỉ giữ lại đốm cô lập có diện tích $\le \texttt{max\_sp\_area} = 3$ cùng số lân cận cùng cực $\le \texttt{max\_same\_neighbors} = 2$. Khi mật độ xung cao gây dính chùm ($p \ge 0.15$), nhánh bỏ qua mật độ bằng \texttt{boxFilter} $7\times 7$ khác cực ($\ge 0.02$) và $15\times 15$ cùng cực ($\ge 0.015$) giúp giữ độ nhạy phát hiện cao mà không báo nhầm ảnh sạch.
+
+\subsection{Bộ lọc Trung vị thích nghi — Adaptive Median (Stage A / Stage B)}
+Adaptive Median~\cite{gonzalez2018digital} mở rộng cửa sổ vuông $S_{xy}$ từ $\texttt{initial\_window} = 3$ đến $\texttt{max\_window} = 7$. Ký hiệu $z_{\min}$, $z_{\mathrm{med}}$, $z_{\max}$ là cực tiểu, trung vị, cực đại trong $S_{xy}$ và $z_{xy}$ là điểm tâm:
+\begin{itemize}
+  \setlength{\itemsep}{1pt}
+  \item \textbf{Stage A:} Tính $A_1 = z_{\mathrm{med}} - z_{\min}$, $A_2 = z_{\mathrm{med}} - z_{\max}$. Nếu $A_1 > 0$ và $A_2 < 0$, chuyển sang \textbf{Stage B}; ngược lại tăng cửa sổ thêm $2$, nếu vượt $S_{\max}$ thì trả về $z_{\mathrm{med}}$.
+  \item \textbf{Stage B:} Tính $B_1 = z_{xy} - z_{\min}$, $B_2 = z_{xy} - z_{\max}$. Nếu $B_1 > 0$ và $B_2 < 0$, giữ nguyên $z_{xy}$ (bảo toàn cạnh chữ và dấu câu); ngược lại thay bằng $z_{\mathrm{med}}$.
+\end{itemize}
+
+\subsection{Ước lượng nhiễu Gaussian bằng 2D Haar Wavelet MAD}
+Theo Donoho và Johnstone~\cite{donoho1994ideal}, băng con tần số cao đường chéo $HH$ của biến đổi Haar 2D một mức tách tốt nhiễu khỏi vùng nền mịn. Độ lệch chuẩn $\hat{\sigma}$ được ước lượng bền vững qua MAD:
+\begin{equation}
+  \hat{\sigma}_{\mathrm{MAD}} = \frac{\mathrm{median}(|HH|)}{0.6745}.
+\end{equation}
+Hệ thống kết hợp thêm phương sai cục bộ trên các ô phẳng ($\texttt{patch\_size} = 16$, loại bỏ ô biên bão hòa có $> 85\%$ điểm $Y \le 2$ hoặc $Y \ge 253$) nhằm tránh cạnh chữ làm phóng đại $\hat{\sigma}$.
+
+\subsection{Ba bộ lọc Gaussian bảo toàn cạnh}
+Sau khi sạch xung S\&P, bộ định tuyến chọn một trong ba bộ lọc theo $\hat{\sigma}$:
+\begin{itemize}
+  \setlength{\itemsep}{2pt}
+  \item \textbf{Wiener:} Tối tiểu hóa sai số bình phương trung bình dựa trên trung bình cục bộ $\mu$ và phương sai $\nu^2$ (cửa sổ $5\times 5$):
+  $\hat{I}(x,y) = \mu + \frac{\max(\nu^2 - \hat{\sigma}^2, 0)}{\max(\nu^2, \varepsilon)}\big(\tilde{I}(x,y) - \mu\big)$.
+  \item \textbf{Bilateral~\cite{tomasi1998bilateral}:} Kết hợp trọng số không gian $G_{\sigma_s}$ và độ tương đồng cường độ $G_{\sigma_r}$ ($d = 9$, $\sigma_c = \sigma_s = 75$):
+  \begin{equation}
+    I_{\mathrm{BF}}(p) = \frac{1}{W_p} \sum_{q \in \mathcal{S}} G_{\sigma_s}(\|p - q\|)\, G_{\sigma_r}\big(|I(p) - I(q)|\big)\, I(q).
+  \end{equation}
+  \item \textbf{Non-Local Means (NLM)~\cite{buades2005nlm}:} Trung bình có trọng số theo độ tương đồng patch $7\times 7$ trong cửa sổ tìm kiếm $21\times 21$ ($h = 10$):
+  \begin{equation}
+    I_{\mathrm{NLM}}(p) = \frac{1}{Z(p)} \sum_{q \in \Omega} \exp\!\left(-\frac{\|\mathcal{P}(p) - \mathcal{P}(q)\|_2^2}{h^2}\right) I(q), \qquad
+    Z(p) = \sum_{q \in \Omega} \exp\!\left(-\frac{\|\mathcal{P}(p) - \mathcal{P}(q)\|_2^2}{h^2}\right).
+  \end{equation}
+\end{itemize}
+
+\subsection{Chuẩn hóa ánh sáng trên CIE LAB (M2)}
+Áp dụng kiến thức không gian màu (Ch.~5)~\cite{huynh2025dip}, nền sáng $B(x,y)$ được ước lượng riêng trên kênh độ sáng $L$ (\texttt{morphology\_divide} hoặc \texttt{gaussian\_divide}, $\sigma_g = 35.0$):
+\begin{equation}
+  L_{\mathrm{norm}}(x,y) = \mathrm{clip}\!\left(\frac{L(x,y)}{B(x,y) + \varepsilon}\cdot \mu_{\mathrm{target}},\; 0,\; 1\right), \qquad \mu_{\mathrm{target}} = 0.92,\; \varepsilon = 0.001.
+\end{equation}
+Hai kênh sắc độ $a^*$ và $b^*$ được giữ nguyên nên bảo toàn màu mực và con dấu. Phép chia này bắt buộc đặt \textit{sau} bước khử nhiễu để tránh khuếch đại nhiễu ở vùng bóng tối.
+
+\subsection{Auto-CLAHE và Làm sắc cạnh Soft-Cored Unsharp Mask (M3)}
+Ở chế độ \texttt{auto}, CLAHE~\cite{zuiderveld1994clahe} ($\texttt{clip\_limit} = 2.0$, lưới $8\times 8$) chỉ kích hoạt khi ảnh thỏa mãn một trong các điều kiện thiếu sáng/tương phản thấp: độ sáng TB $< 110$, độ tương phản $< 35$, dải động $(P_{99}-P_1) < 120$, hoặc tỷ lệ vùng tối $> 0.35$. Sau đó bước làm sắc nhẹ cạnh chữ dùng \textit{soft-cored Unsharp Masking}:
+\begin{equation}
+  D(x,y) = I(x,y) - (G_{r} * I)(x,y), \qquad
+  I_{\mathrm{sharp}}(x,y) = \mathrm{clip}\!\Big(I(x,y) + \alpha \cdot \mathrm{sign}(D)\,\max(|D| - \tau,\, 0),\; 0,\; 1\Big),
+\end{equation}
+với $\alpha = 1.2$, $r = 1.0$, $\tau = 2/255$ giúp không làm nổi nhiễu nền phẳng.
+
+\subsection{Hiệu chỉnh hình học cổ điển tùy chọn (Homography \& Deskew)}
+Chỉnh phối cảnh phát hiện tứ giác 4 góc giấy bằng biên Canny~\cite{canny1986computational} và \texttt{approxPolyDP} ($\texttt{min\_area\_ratio} = 0.20$), sau đó biến đổi qua ma trận homography $\mathbf{x}' \sim \mathbf{H}\mathbf{x}$. Xoay thẳng trang (\texttt{deskew\_document}) ước lượng góc nghiêng trong khoảng $\pm 15^\circ$ (bỏ qua $< 0.3^\circ$) và chỉ chạy \textit{sau} bước lọc xung S\&P.
+
+\subsection{Gộp trung bình đa khung (Multi-Frame Burst)}
+Với $N$ ảnh đã căn chỉnh chính xác chịu nhiễu Gaussian độc lập kỳ vọng 0 (Ch.~3)~\cite{huynh2025dip}:
+\begin{equation}
+  \bar{I}(x,y) = \frac{1}{N} \sum_{k=1}^{N} \hat{I}_k(x,y)
+  \quad\Longrightarrow\quad
+  \sigma_{\mathrm{merged}} \approx \frac{\sigma}{\sqrt{N}}.
+\end{equation}
+
+\section{Chỉ số đánh giá chất lượng}
+Chất lượng phục hồi ảnh được đánh giá bằng \textbf{PSNR} (dB, càng cao càng tốt), \textbf{SSIM}~\cite{wang2004ssim} (trong $[-1,1]$, càng cao càng tốt) và \textbf{độ trễ} (ms). Chất lượng nhận dạng OCR~\cite{du2020ppocr,rapidocr2023} được đo bằng khoảng cách chỉnh sửa Levenshtein chuẩn hóa ở mức ký tự và từ:
+\begin{equation}
+  \mathrm{CER} = \frac{d_{\mathrm{Lev}}(\hat{s}_{\mathrm{char}}, s_{\mathrm{char}})}{\max(1, |s_{\mathrm{char}}|)}, \qquad
+  \mathrm{WER} = \frac{d_{\mathrm{Lev}}(\hat{s}_{\mathrm{word}}, s_{\mathrm{word}})}{\max(1, |s_{\mathrm{word}}|)}.
+\end{equation}
+CER và WER càng thấp chứng tỏ kết quả nhận dạng văn bản càng chính xác.
