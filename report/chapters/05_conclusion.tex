@@ -1,0 +1,16 @@
+\chapter{Kết luận \& Hướng phát triển}
+
+\section{Kết luận}
+Đồ án đã hoàn thiện hệ thống \textbf{Adaptive Noise Filter CV (v0.3.0)} từ lõi thuật toán xử lý ảnh số cổ điển đến ứng dụng trình diễn 4 tab triển khai trực tuyến:
+\begin{itemize}
+  \item Phục hồi hiệu quả ảnh tài liệu bị nhiễu kép (S\&P, Gaussian, bóng đổ, rung tay) và tự động \textbf{Auto-Skip} ảnh sạch.
+  \item Đạt chất lượng kỹ thuật cao với \textbf{158 bài kiểm thử tự động} pass 100\%, độ phủ code \textbf{92.74\%}, \textbf{0 lỗi Ruff lint} và CI/CD tự động trên Ubuntu, Windows và Docker.
+  \item Đảm bảo tái lập hoàn toàn thông qua \texttt{uv.lock} và triển khai tách biệt 2 nhánh (\texttt{main} $\rightarrow$ \texttt{deploy/streamlit-cloud}) tại \url{https://ocr-filter-studio.streamlit.app/}.
+\end{itemize}
+
+\section{Hạn chế và hướng phát triển}
+\begin{itemize}
+  \item Tối ưu hóa tốc độ bằng C++/SIMD hoặc tăng tốc phần cứng cho kịch bản ảnh độ phân giải cao và thiết bị biên.
+  \item Bổ sung bước hậu xử lý từ điển/mô hình ngôn ngữ nhẹ để khử các lỗi dính khoảng trắng trên văn bản tiếng Việt in hoa từ \texttt{PP-OCRv6 vi}.
+  \item Mở rộng tập dữ liệu thực tế đa dạng ánh sáng, góc chụp và chất liệu giấy (hóa đơn nhiệt, văn bản đóng dấu chồng chữ).
+\end{itemize}
