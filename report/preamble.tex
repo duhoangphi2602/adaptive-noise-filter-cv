@@ -1,31 +1,31 @@
 % ==============================================================================
-% preamble.tex — Cấu hình chung cho Báo cáo đồ án PTIT HCM (LuaLaTeX + fontspec)
-% Biên dịch chuẩn trên cả TeX Live (Linux/macOS) lẫn MiKTeX (Windows).
+% preamble.tex — Academic English Report Setup for PTIT HCM (LuaLaTeX + fontspec)
+% Compatible with TeX Live (Linux/macOS), MiKTeX (Windows), and Overleaf.
 % ==============================================================================
 
-% ---- Font tiếng Việt đầy đủ dấu (không cần vietnam.ldf) ----
+% ---- Unicode fonts (full Latin & Vietnamese diacritics for student/faculty names) ----
 \usepackage{fontspec}
 \setmainfont{Liberation Serif}
 \setsansfont{Liberation Sans}
-\setmonofont{Liberation Mono}[Scale=0.88]
+\setmonofont{Liberation Mono}[Scale=0.86]
 
-% ---- Khổ giấy A4 & lề chuẩn đóng quyển học thuật ----
+% ---- A4 paper with academic binding margins ----
 \usepackage[
   a4paper,
-  top=2.5cm,
-  bottom=2.5cm,
-  left=3.0cm,
+  top=2.2cm,
+  bottom=2.2cm,
+  left=2.8cm,
   right=2.0cm,
-  headheight=15pt
+  headheight=14pt
 ]{geometry}
 
-% ---- Giãn dòng & đoạn văn ----
+% ---- Balanced line spacing & tight paragraphs (minimizes blank space) ----
 \usepackage{setspace}
-\onehalfspacing
-\setlength{\parindent}{1.0cm}
-\setlength{\parskip}{4pt}
+\setstretch{1.22}
+\setlength{\parindent}{0.7cm}
+\setlength{\parskip}{3pt}
 
-% ---- Toán học, bảng biểu, hình ảnh & sơ đồ ----
+% ---- Math, graphics, tables, and vector diagrams ----
 \usepackage{amsmath, amssymb}
 \usepackage{graphicx}
 \graphicspath{{assets/}{../docs/demo-guides/images/}}
@@ -33,11 +33,22 @@
 \usepackage{booktabs}
 \usepackage{array}
 \usepackage{multirow}
+\usepackage{multicol}
 \usepackage{subcaption}
 \usepackage{tikz}
 \usetikzlibrary{calc, arrows.meta, positioning, shapes.geometric}
 
-% ---- Màu sắc nhận diện PTIT & học thuật ----
+% ---- Optimized float placement to eliminate awkward half-blank pages ----
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\bottomfraction}{0.80}
+\renewcommand{\textfraction}{0.10}
+\renewcommand{\floatpagefraction}{0.78}
+\setlength{\intextsep}{10pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{12pt plus 2pt minus 4pt}
+\setlength{\abovecaptionskip}{6pt}
+\setlength{\belowcaptionskip}{4pt}
+
+% ---- PTIT Academic Color Palette ----
 \usepackage{xcolor}
 \definecolor{ptitred}{HTML}{C8102E}
 \definecolor{ptitnavy}{HTML}{0F172A}
@@ -46,40 +57,43 @@
 \definecolor{codebg}{HTML}{F8FAFC}
 \definecolor{codeframe}{HTML}{CBD5E1}
 
-% ---- Việt hóa tiêu đề mặc định ----
-\renewcommand{\contentsname}{Mục lục}
-\renewcommand{\listfigurename}{Danh mục hình ảnh}
-\renewcommand{\listtablename}{Danh mục bảng biểu}
-\renewcommand{\chaptername}{Chương}
-\renewcommand{\figurename}{Hình}
-\renewcommand{\tablename}{Bảng}
-\renewcommand{\bibname}{Tài liệu tham khảo}
+% ---- English Structural Labels ----
+\renewcommand{\contentsname}{Table of Contents}
+\renewcommand{\listfigurename}{List of Figures}
+\renewcommand{\listtablename}{List of Tables}
+\renewcommand{\chaptername}{Chapter}
+\renewcommand{\figurename}{Figure}
+\renewcommand{\tablename}{Table}
+\renewcommand{\bibname}{References}
 
-% ---- Tiêu đề chương/mục gọn gàng ----
+% ---- Compact, Crisp Chapter & Section Headings ----
 \usepackage{titlesec}
 \titleformat{\chapter}[display]
   {\normalfont\bfseries\color{ptitnavy}}
-  {\Large\color{ptitred}\chaptername\ \thechapter}
-  {6pt}
-  {\huge}
-\titlespacing*{\chapter}{0pt}{-10pt}{18pt}
+  {\large\color{ptitred}\MakeUppercase{\chaptername}\ \thechapter}
+  {4pt}
+  {\LARGE}
+\titlespacing*{\chapter}{0pt}{-14pt}{14pt}
 
 \titleformat{\section}
-  {\normalfont\Large\bfseries\color{ptitnavy}}{\thesection}{0.8em}{}
-\titleformat{\subsection}
-  {\normalfont\large\bfseries\color{ptitslate}}{\thesubsection}{0.7em}{}
+  {\normalfont\large\bfseries\color{ptitnavy}}{\thesection}{0.7em}{}
+\titlespacing*{\section}{0pt}{10pt plus 2pt minus 2pt}{4pt}
 
-% ---- Header & Footer ----
+\titleformat{\subsection}
+  {\normalfont\normalsize\bfseries\color{ptitslate}}{\thesubsection}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{8pt plus 2pt minus 2pt}{3pt}
+
+% ---- Running Headers & Footers ----
 \usepackage{fancyhdr}
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[L]{\small\color{ptitslate}\textit{Báo cáo đồ án Image Processing — Adaptive Noise Filter CV}}
-\fancyhead[R]{\small\color{ptitred}\textbf{PTIT TP. HCM}}
+\fancyhead[L]{\small\color{ptitslate}\textit{Image Processing Final Report — Noise Classification \& Adaptive Filter Selection}}
+\fancyhead[R]{\small\color{ptitred}\textbf{PTIT HCM}}
 \fancyfoot[C]{\small\color{ptitslate}\thepage}
 \renewcommand{\headrulewidth}{0.4pt}
 \renewcommand{\footrulewidth}{0pt}
 
-% ---- Code listing (Python / Bash) ----
+% ---- Code Listings (Python / Bash) ----
 \usepackage{listings}
 \lstset{
   backgroundcolor=\color{codebg},
@@ -94,10 +108,12 @@
   numbers=left,
   numberstyle=\tiny\color{ptitslate},
   numbersep=8pt,
-  tabsize=4
+  tabsize=4,
+  aboveskip=8pt,
+  belowskip=8pt
 }
 
-% ---- Hyperlink & Bookmark PDF ----
+% ---- Hyperlinks & PDF Bookmarks ----
 \usepackage[
   colorlinks=true,
   linkcolor=ptitnavy,
@@ -107,13 +123,15 @@
   bookmarksnumbered=true
 ]{hyperref}
 
-% ---- Thông tin bìa (PTIT Cơ sở tại TP. Hồ Chí Minh) ----
-\newcommand{\reportCourse}{IMAGE PROCESSING (XỬ LÝ ẢNH)}
-\newcommand{\reportTitle}{ADAPTIVE NOISE FILTER CV}
-\newcommand{\reportSubtitle}{Phân loại nhiễu tự động \& Phục hồi ảnh tài liệu cho OCR\\bằng Xử lý ảnh số cổ điển}
-\newcommand{\reportInstructor}{Huỳnh Trung Trụ}
-\newcommand{\reportFaculty}{KHOA CÔNG NGHỆ THÔNG TIN 2}
-\newcommand{\reportCampus}{CƠ SỞ TẠI TP. HỒ CHÍ MINH}
-\newcommand{\reportLocationYear}{TP. HỒ CHÍ MINH — 2026}
+% ---- Project & Institutional Metadata ----
+\newcommand{\reportCourse}{IMAGE PROCESSING}
+\newcommand{\reportTitle}{NOISE CLASSIFICATION AND ADAPTIVE IMAGE FILTER SELECTION}
+\newcommand{\reportTitleVi}{Phân loại nhiễu và lựa chọn bộ lọc ảnh}
+\newcommand{\reportSubtitle}{Classical Digital Image Processing Pipeline for Document Restoration and OCR}
+\newcommand{\reportInstructor}{M.Sc. Huỳnh Trung Trụ}
+\newcommand{\reportClass}{E23CQCNTT01-N}
+\newcommand{\reportFaculty}{FACULTY OF INFORMATION TECHNOLOGY NO. 2}
+\newcommand{\reportCampus}{HO CHI MINH CITY CAMPUS}
+\newcommand{\reportLocationYear}{HO CHI MINH CITY — 2026}
 \newcommand{\reportRepo}{https://github.com/duhoangphi2602/adaptive-noise-filter-cv}
 \newcommand{\reportDemo}{https://ocr-filter-studio.streamlit.app/}
