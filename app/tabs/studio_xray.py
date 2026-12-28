@@ -500,15 +500,32 @@ def render(pipeline: AdaptiveNoiseFilterPipeline) -> None:
             uneven_illum = estimate_uneven_illumination(degraded_img, is_document=is_doc)
             step_modes = {step: str(st.session_state[f"studio_step_{step}"]) for step in _STUDIO_STEPS}
             step_overrides = resolve_studio_step_overrides(step_modes, uneven_illum=uneven_illum)
-            result = run_pipeline_with_ui_settings(
-                pipeline,
-                degraded_img,
-                gaussian_mode=str(gaussian_mode),
-                clahe_mode=str(clahe_mode),
-                step_overrides=step_overrides,
-                enable_clahe=None,
-                return_intermediates=True,
-            )
+            try:
+                result = run_pipeline_with_ui_settings(
+                    pipeline,
+                    degraded_img,
+                    gaussian_mode=str(gaussian_mode),
+                    clahe_mode=str(clahe_mode),
+                    step_overrides=step_overrides,
+                    enable_clahe=None,
+                    return_intermediates=True,
+                )
+            except (FileNotFoundError, ImportError) as exc:
+                if str(gaussian_mode) != "hybrid_onnx":
+                    raise
+                st.warning(
+                    f"Hybrid ONNX model unavailable ({exc}); "
+                    "falling back to Non-Local Means (`nlm`)."
+                )
+                result = run_pipeline_with_ui_settings(
+                    pipeline,
+                    degraded_img,
+                    gaussian_mode="nlm",
+                    clahe_mode=str(clahe_mode),
+                    step_overrides=step_overrides,
+                    enable_clahe=None,
+                    return_intermediates=True,
+                )
 
         noises_str = (
             ", ".join(n.value for n in result.detected_noises) if result.detected_noises else "clean"
