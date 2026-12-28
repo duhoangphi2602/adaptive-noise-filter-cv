@@ -80,7 +80,47 @@ Mọi phép tính nội bộ trong \texttt{noise\_filter\_cv} đều chuyển đ
 \end{table}
 
 \section{API tách lớp, CLI và Ứng dụng X-Ray Studio 4 Tab}
-Kho mã nguồn tuân thủ kiến trúc phân lớp rõ ràng: \texttt{src/noise\_filter\_cv/} chứa lõi tái sử dụng (\texttt{classifier/}, \texttt{filters/}, \texttt{preprocessing/}, \texttt{postprocessing/}, \texttt{metrics/}, \texttt{pipeline.py}); \texttt{configs/} chứa tệp cấu hình YAML; \texttt{app/} chứa giao diện Streamlit + Plotly; và \texttt{tests/} chứa bộ kiểm thử tự động. Phụ thuộc đi một chiều từ \texttt{app/} xuống \texttt{noise\_filter\_cv}, còn các gói tùy chọn \texttt{[ocr]} và \texttt{[demo]} được tách sạch khỏi dependencies cốt lõi trên CI.
+Kho mã nguồn tuân thủ kiến trúc phân lớp rõ ràng, dễ bảo trì và kiểm thử độc lập:
+\begin{lstlisting}[caption={Cấu trúc thư mục chính của kho mã nguồn \texttt{adaptive-noise-filter-cv}.}]
+adaptive-noise-filter-cv/
+|-- configs/default.yaml              # Cau hinh nguong loc & dinh tuyen
+|-- src/noise_filter_cv/              # Loi DIP thuan (khong phu thuoc UI)
+|   |-- classifier/detector.py        # M1: S&P + Stroke Guard + Wavelet MAD
+|   |-- filters/                      # adaptive_median, wiener, bilateral, nlm, burst, dl_denoiser
+|   |-- preprocessing/                # geometry (perspective/deskew), illumination, clahe
+|   |-- postprocessing/sharpening.py  # M3: Soft-cored unsharp masking
+|   |-- metrics/                      # quality, ocr_eval (ch_v4/vi_v6), benchmark
+|   `-- pipeline.py                   # Dieu phoi pipeline + CLI entrypoint
+|-- app/                              # Giao dien Streamlit + Plotly (4 tab)
+|   |-- main.py, state.py, utils.py   # Dieu huong top-nav, cache & xu ly anh
+|   |-- tabs/                         # studio_xray, burst_lab, benchmark_viewer, batch_pdf
+|   `-- components/                   # xray_viewer, loupe, ocr_diff, export_bar, ai_assistant
+|-- tests/                            # 166 unit/integration/UI tests (coverage 91.68%)
+`-- docs/demo-guides/                 # 4 bo huong dan Markdown + Word + 33 anh
+\end{lstlisting}
+
+Phụ thuộc đi một chiều từ \texttt{app/} xuống \texttt{noise\_filter\_cv}, còn các gói tùy chọn \texttt{[ocr]} và \texttt{[demo]} được tách sạch khỏi dependencies cốt lõi trên CI. Bảng~\ref{tab:pipeline-result} mô tả hợp đồng dữ liệu \texttt{PipelineResult} trả về sau mỗi lần gọi API.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Hợp đồng dữ liệu \texttt{PipelineResult} trả về bởi \texttt{AdaptiveNoiseFilterPipeline.run()}.}
+\label{tab:pipeline-result}
+\begin{tabular}{@{}p{3.4cm}p{3.3cm}p{7.1cm}@{}}
+\toprule
+\textbf{Trường} & \textbf{Kiểu dữ liệu} & \textbf{Ý nghĩa sử dụng} \\
+\midrule
+\texttt{image} & \texttt{np.ndarray} & Ảnh đầu ra đã phục hồi, bảo toàn đúng \texttt{dtype} \& shape gốc. \\
+\texttt{detected\_noises} & \texttt{list[NoiseType]} & Nhãn nhiễu phát hiện (\texttt{clean}, \texttt{salt\_pepper}, \texttt{gaussian}, \texttt{mixed}). \\
+\texttt{sigma\_estimate} & \texttt{float} & Độ lệch chuẩn nhiễu Gaussian $\hat{\sigma}$ ước lượng. \\
+\texttt{applied\_filters} & \texttt{list[str]} & Thứ tự các bộ lọc thực sự đã chạy (\texttt{[]} nếu Auto-Skip). \\
+\texttt{latency\_ms} & \texttt{float} & Thời gian thực thi toàn pipeline (ms). \\
+\texttt{sp\_mask} & \texttt{np.ndarray | None} & Mặt nạ nhị phân vị trí xung S\&P (dùng phủ màu trực quan). \\
+\texttt{intermediates} & \texttt{dict | None} & Dải ảnh trung gian từng bước cho chế độ X-Ray. \\
+\texttt{telemetry} & \texttt{dict | None} & Thông số phụ (phương thức Burst, góc deskew, ...). \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \begin{lstlisting}[language=Python, caption={Ví dụ gọi Python API tối giản trả về ảnh trung gian X-Ray và telemetry.}]
 import cv2
@@ -91,6 +131,36 @@ pipeline = AdaptiveNoiseFilterPipeline.from_yaml("configs/default.yaml")
 result = pipeline.run(image, return_intermediates=True)
 print(result.detected_noises, result.applied_filters, result.sigma_estimate)
 \end{lstlisting}
+
+Ngoài Python API và giao diện web, hệ thống cung cấp giao diện dòng lệnh (CLI) đầy đủ cho xử lý tự động theo lô hoặc tích hợp script:
+\begin{lstlisting}[language=bash, caption={Ví dụ chạy pipeline qua CLI cho ảnh đơn và chuỗi Burst.}]
+# Phuc hoi anh tai lieu don kem chuan hoa sang va Auto-CLAHE
+uv run python -m noise_filter_cv.pipeline --input scan.png --output clean.png \
+    --illumination --clahe-mode auto --perspective --deskew
+
+# Gop va loc chuoi 3-7 anh chup tay Burst trong thu muc
+uv run python -m noise_filter_cv.pipeline --input burst_dir/ --output merged.png --burst
+\end{lstlisting}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Các cờ dòng lệnh (CLI flags) của \texttt{python -m noise\_filter\_cv.pipeline}.}
+\label{tab:cli-flags}
+\begin{tabular}{@{}p{4.3cm}p{9.5cm}@{}}
+\toprule
+\textbf{Cờ dòng lệnh} & \textbf{Chức năng} \\
+\midrule
+\texttt{--input / --output} & Đường dẫn ảnh đơn hoặc thư mục đầu vào / đầu ra (bắt buộc). \\
+\texttt{--config} & Đường dẫn file YAML cấu hình (mặc định \texttt{configs/default.yaml}). \\
+\texttt{--gaussian-mode} & Chọn chế độ định tuyến: \texttt{auto}, \texttt{hybrid\_auto}, \texttt{wiener}, \texttt{bilateral}, \texttt{nlm}, \texttt{hybrid\_onnx}. \\
+\texttt{--clahe / --clahe-mode} & Bật hoặc đặt chế độ \texttt{off | on | auto} cho CLAHE sau khử nhiễu. \\
+\texttt{--illumination} & Bật chuẩn hóa ánh sáng M2 trên kênh $L$ (CIE LAB). \\
+\texttt{--perspective / --deskew} & Bật hiệu chỉnh phối cảnh 4 góc / xoay thẳng $\pm 15^\circ$. \\
+\texttt{--burst} & Xử lý toàn bộ ảnh trong thư mục \texttt{--input} như 1 chuỗi Burst. \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 Thanh điều hướng trên cùng tổ chức 4 không gian làm việc chuyên biệt:
 \begin{enumerate}
@@ -124,9 +194,23 @@ Thanh điều hướng trên cùng tổ chức 4 không gian làm việc chuyên
 
 \begin{figure}[htbp]
   \centering
+  \includegraphics[width=0.92\textwidth,height=0.40\textheight,keepaspectratio]{tab1/step06-ocr-diff-en-export.png}
+  \caption{Tab~1 (\textit{OCR Diff \& Xuất kết quả}): so sánh từng token trước/sau lọc, delta CER/WER và nút tải nhanh TXT/MD/DOCX.}
+  \label{fig:tab1-ocrdiff}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
   \includegraphics[width=0.92\textwidth,height=0.41\textheight,keepaspectratio]{tab2/step03-3col-and-export.png}
   \caption{Tab~2 (\textit{Burst Document Lab}): tiến trình 3 cột từ \textit{Frame \#1} ($\sigma=20$) qua \textit{Merged Burst} ($\sigma=5.76$) đến ảnh cuối đã cân bằng sáng.}
   \label{fig:tab2-burst}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.40\textheight,keepaspectratio]{tab2/step05-fallback-under3.png}
+  \caption{Tab~2 (\textit{Fallback $< 3$ khung}): khi chỉ cung cấp 2 ảnh, hệ thống cảnh báo thân thiện và tự chuyển về lọc đơn khung an toàn.}
+  \label{fig:tab2-fallback}
 \end{figure}
 
 \section{Các phần mở rộng lai và AI tùy chọn (Opt-In)}

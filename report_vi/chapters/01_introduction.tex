@@ -12,6 +12,27 @@ Quá trình số hóa tài liệu vật lý như hóa đơn, biên lai, biểu m
 
 Áp dụng cố định một bộ lọc duy nhất thất bại theo hai cách. Thứ nhất, \textit{lọc mù} trên ảnh sạch làm mờ nét chữ mảnh, dấu câu và dấu thanh tiếng Việt. Thứ hai, \textit{đảo sai thứ tự xử lý} trên nhiễu hỗn hợp làm suy giảm nặng độ chính xác OCR: điển hình, chạy cố định \texttt{single\_nlm} trên tài liệu suy biến nặng ($p = 0.15$, $\sigma = 25$, bóng đổ) khiến CER vọt lên \textbf{0.575} — tệ hơn cả khi không lọc (\textbf{0.340}).
 
+\section{So sánh các hướng tiếp cận}
+Trước khi lựa chọn kiến trúc cuối cùng, nhóm đối chiếu ba hướng tiếp cận chính cho bài toán khử nhiễu tài liệu phục vụ OCR (Bảng~\ref{tab:approach-compare}).
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Đối chiếu ba hướng tiếp cận chính cho bài toán khử nhiễu ảnh tài liệu}
+\label{tab:approach-compare}
+\begin{tabular}{@{}p{3.4cm}p{3.3cm}p{3.4cm}p{3.5cm}@{}}
+\toprule
+\textbf{Tiêu chí} & \textbf{Lọc đơn cố định} & \textbf{Mô hình Deep Learning} & \textbf{Pipeline cổ điển thích nghi} \\
+\midrule
+Xử lý ảnh sạch & Vẫn chạy lọc, dễ mờ nét chữ & Có nguy cơ làm sai lệch glyph nhỏ & \textbf{Auto-Skip} (\texttt{0} bộ lọc) \\
+Nhiễu tổ hợp (S\&P + Gaussian + bóng) & Kém (bết nét hoặc sót xung) & Tốt nếu dữ liệu huấn luyện khớp & Tốt nhờ đúng thứ tự M1--M3 \\
+Tính minh bạch (X-Ray) & Cao nhưng không thích nghi & Hộp đen, khó giải thích lỗi & \textbf{Rất cao} (xuất đủ từng bước) \\
+Chi phí triển khai CPU & Rất nhẹ & Nặng (cần GPU / trọng số lớn) & Nhẹ, không cần GPU \\
+Mức độ phù hợp môn học & Chưa khai thác phân loại & Ngoài trọng tâm DIP cổ điển & \textbf{Gắn sát 14 chương môn học} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \section{Mục tiêu đề tài}
 Thuộc đề tài đăng ký \textbf{\reportTitle} (\textit{\reportTitleEn}), đồ án đặt ra 4 mục tiêu kỹ thuật cụ thể:
 \begin{enumerate}
