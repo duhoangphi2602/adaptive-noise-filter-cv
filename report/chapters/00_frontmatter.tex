@@ -1,75 +1,81 @@
-\chapter*{Lời cam đoan}
-\addcontentsline{toc}{chapter}{Lời cam đoan}
-Chúng tôi xin cam đoan báo cáo đồ án môn học \textbf{\reportCourse} với đề tài \textbf{``\reportTitle''} là kết quả nghiên cứu và triển khai thực tế của nhóm tại Học viện Công nghệ Bưu chính Viễn thông — Cơ sở tại TP. Hồ Chí Minh. Toàn bộ mã nguồn, số liệu thực nghiệm và hình ảnh minh họa đều được tạo trực tiếp từ hệ thống đã xây dựng và kiểm thử tự động.
+% --- Page i: Declaration & Acknowledgments (paired cleanly, no wasted whitespace) ---
+\chapter*{Declaration of Authorship}
+\addcontentsline{toc}{chapter}{Declaration of Authorship}
+We hereby declare that this final project report for the \textbf{\reportCourse} course, entitled \textbf{``Noise Classification and Adaptive Image Filter Selection''} (\textit{\reportTitleVi}), represents our own original implementation and experimental work conducted at the Posts and Telecommunications Institute of Technology (PTIT), Ho Chi Minh City Campus. All source code, quantitative benchmark measurements, ablation tables, and visual demonstrations were generated directly from our reproducible repository and automated testing suite.
 
-\vspace{1.0cm}
+\vspace{0.5cm}
 \noindent\hfill
 \begin{tabular}{c}
-  \textit{TP. Hồ Chí Minh, năm 2026} \\
-  \textbf{Nhóm sinh viên thực hiện} \\[1.2cm]
+  \textit{Ho Chi Minh City, 2026} \\
+  \textbf{Project Team} \\[0.9cm]
   Dư Hoàng Phi — \texttt{N23DCCI057} \\
   Phạm Minh Khang — \texttt{N23DCCAT034} \\
 \end{tabular}
 
+\vspace{1.2cm}
+\section*{Acknowledgments}
+\addcontentsline{toc}{chapter}{Acknowledgments}
+We express our sincere gratitude to \textbf{\reportInstructor}, Faculty of Information Technology No.~2, PTIT Ho Chi Minh City Campus, for his dedicated lectures, insightful theoretical guidance, and constructive feedback throughout the \textbf{Image Processing} course. His lecture notes on point operations, histograms, color spaces, morphology, linear/non-linear filtering, edge detection, and feature matching provided the direct foundation for our system architecture.
+
+% --- Page ii: Abstract & Team Task Allocation ---
 \clearpage
-\chapter*{Lời cảm ơn}
-\addcontentsline{toc}{chapter}{Lời cảm ơn}
-Nhóm xin gửi lời cảm ơn chân thành đến \textbf{thầy \reportInstructor} đã tận tình giảng dạy, định hướng kiến thức nền tảng môn \textbf{Image Processing (Xử lý ảnh)} và góp ý sát sao trong suốt quá trình hoàn thiện đồ án này.
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+Real-world document photographs and scanned invoices frequently suffer from compound degradations: impulse (\textit{Salt \& Pepper}) noise, additive Gaussian sensor noise, uneven desk-lamp illumination, handheld motion jitter, and slight perspective skew. Applying a single fixed denoiser either blurs crisp text on clean pages or degrades Optical Character Recognition (OCR) accuracy when filters are applied in an incorrect order.
 
-\clearpage
-\chapter*{Tóm tắt}
-\addcontentsline{toc}{chapter}{Tóm tắt}
-Đồ án xây dựng hệ thống \textbf{Adaptive Noise Filter CV} — một pipeline xử lý ảnh số cổ điển thuần túy (0 mô hình AI/DL trong lõi khử nhiễu) nhằm tự động phân loại nhiễu đa nhãn, phục hồi chất lượng ảnh tài liệu và cải thiện độ chính xác nhận dạng ký tự quang học (OCR).
+This project designs, implements, and rigorously evaluates \textbf{Adaptive Noise Filter CV} — a \textbf{100\% classical Digital Image Processing (DIP)} pipeline containing zero deep-learning models inside its denoising core. The system integrates: (i) multi-label noise classification combining a connected-component \textit{Stroke Guard} (protecting thin strokes and Vietnamese diacritics from false impulse detection) with 2D Haar Wavelet Median Absolute Deviation (MAD) Gaussian noise estimation; (ii) sequential routing from Adaptive Median through optional classical deskewing to Wiener, Bilateral, or Non-Local Means (NLM) smoothing; (iii) multi-frame Burst alignment via ORB + RANSAC homography with a three-tier fallback; (iv) CIE LAB $L$-channel illumination normalization applied \textit{after} denoising; and (v) conditional Auto-CLAHE with soft-cored Unsharp Masking.
 
-Hệ thống kết hợp bộ phát hiện nhiễu xung Salt \& Pepper có bảo vệ nét chữ mảnh (\textit{Stroke Guard}), bộ ước lượng nhiễu Gaussian bằng 2D Haar Wavelet MAD, định tuyến thông minh giữa Wiener / Bilateral / Non-Local Means (NLM), căn chỉnh đa khung Burst (ORB + RANSAC Homography có fallback 3 tầng), chuẩn hóa ánh sáng nền trên kênh $L$ của không gian màu LAB (M2), Auto-CLAHE kết hợp Unsharp Mask với soft coring (M3), cùng các tùy chọn hình học cổ điển (\textit{Perspective Crop} và \textit{Deskew} $\pm 15^\circ$).
+Evaluated across 21 reproducible benchmark scenarios (\texttt{seed=42}) with strict \textit{tuning/test} isolation, the full adaptive pipeline boosts mean document PSNR from \textbf{9.60 dB} to \textbf{20.04 dB}, achieves a CER of \textbf{0.185} under heavy compound stress (versus \textbf{0.340} unfiltered and \textbf{0.575} for fixed \texttt{single\_nlm}), and automatically skips filtering on clean pages (\texttt{Filters Run = 0}). Multi-frame Burst averaging reduces residual sensor noise by more than $4\times$ under heavy handshake. For Vietnamese documents, pairing the pipeline with an optional \texttt{PP-OCRv6 vi} recognition profile lowers clean invoice CER from \textbf{0.212} to \textbf{0.082}. An interactive four-tab X-Ray Studio is deployed online at \url{https://ocr-filter-studio.streamlit.app/} with full source code available on GitHub at \url{https://github.com/duhoangphi2602/adaptive-noise-filter-cv}.
 
-Thực nghiệm trên 21 kịch bản benchmark (\texttt{seed=42}) cho thấy pipeline thích nghi đầy đủ nâng PSNR trung bình trên 4 kịch bản tài liệu đơn khung từ \textbf{9.60 dB} lên \textbf{20.04 dB}, giảm CER ca stress nặng xuống \textbf{0.185} (so với ảnh gốc \textbf{0.340} và \texttt{single\_nlm} \textbf{0.575}). Với tài liệu tiếng Việt, việc bổ sung hồ sơ \texttt{PP-OCRv6 vi} (\texttt{vi\_v6}) bên cạnh \texttt{PP-OCRv4 ch} mặc định giúp giảm CER trên hóa đơn sạch từ \textbf{0.212} xuống \textbf{0.082} (gần \textbf{2.6$\times$}). Toàn bộ hệ thống được minh họa trực quan qua ứng dụng 4 tab triển khai trực tuyến tại \url{https://ocr-filter-studio.streamlit.app/}.
-
-\clearpage
-\chapter*{Phân công công việc nhóm}
-\addcontentsline{toc}{chapter}{Phân công công việc nhóm}
+\vspace{0.8cm}
+\section*{Team Task Allocation}
+\addcontentsline{toc}{chapter}{Team Task Allocation}
 \begin{table}[H]
 \centering
-\caption{Bảng phân công và tỷ lệ đóng góp của các thành viên trong nhóm}
-\label{tab:team-contribution}
-\begin{tabular}{@{}p{3.6cm}p{2.4cm}p{6.6cm}c@{}}
+\small
+\begin{tabular}{@{}p{3.4cm}p{2.3cm}p{7.4cm}c@{}}
 \toprule
-\textbf{Họ và tên} & \textbf{Mã SV} & \textbf{Nội dung phụ trách chính} & \textbf{Tỷ lệ} \\
+\textbf{Student Name} & \textbf{Student ID} & \textbf{Primary Responsibilities} & \textbf{Share} \\
 \midrule
-Dư Hoàng Phi & \texttt{N23DCCI057} & Thiết kế kiến trúc pipeline thích nghi (M1--M3), hiệu chỉnh hình học, tích hợp OCR (\texttt{ch\_v4}/\texttt{vi\_v6}), CI/CD, triển khai Streamlit Cloud và tổng hợp báo cáo. & 50\% \\
+Dư Hoàng Phi & \texttt{N23DCCI057} & Adaptive pipeline architecture (M1--M3), geometry correction, OCR integration (\texttt{ch\_v4}/\texttt{vi\_v6}), CI/CD, Streamlit Cloud deployment, and final report synthesis. & 50\% \\
 \addlinespace
-Phạm Minh Khang & \texttt{N23DCCAT034} & Nghiên cứu thuật toán lọc \& khử nhiễu (Adaptive Median, Wiener, Bilateral, NLM, Burst), xây dựng benchmark ablation, kiểm thử giao diện 4 tab và tài liệu hướng dẫn demo. & 50\% \\
+Phạm Minh Khang & \texttt{N23DCCAT034} & Classical filter implementations (Adaptive Median, Wiener, Bilateral, NLM, Burst alignment), ablation benchmark design, interactive 4-tab UI testing, and demo guides. & 50\% \\
 \bottomrule
 \end{tabular}
 \end{table}
 
+% --- Page iii: Compact Abbreviations + Table of Contents ---
 \clearpage
-\chapter*{Danh mục từ viết tắt}
-\addcontentsline{toc}{chapter}{Danh mục từ viết tắt}
-\begin{table}[H]
-\centering
-\begin{tabular}{@{}ll@{}}
-\toprule
-\textbf{Từ viết tắt} & \textbf{Ý nghĩa} \\
-\midrule
-CER   & Character Error Rate (Tỷ lệ lỗi ký tự) \\
-CLAHE & Contrast Limited Adaptive Histogram Equalization \\
-DIP   & Digital Image Processing (Xử lý ảnh số) \\
-MAD   & Median Absolute Deviation (Độ lệch tuyệt đối trung vị) \\
-NLM   & Non-Local Means Denoising \\
-OCR   & Optical Character Recognition (Nhận dạng ký tự quang học) \\
-ORB   & Oriented FAST and Rotated BRIEF \\
-PSNR  & Peak Signal-to-Noise Ratio (dB) \\
-S\&P  & Salt \& Pepper Impulse Noise (Nhiễu xung muối tiêu) \\
-SSIM  & Structural Similarity Index Measure \\
-WER   & Word Error Rate (Tỷ lệ lỗi từ) \\
-\bottomrule
-\end{tabular}
-\end{table}
+\chapter*{List of Abbreviations}
+\addcontentsline{toc}{chapter}{List of Abbreviations}
+\begin{multicols}{2}
+\small
+\begin{description}
+  \setlength{\itemsep}{2pt}
+  \item[AWGN] Additive White Gaussian Noise
+  \item[CER] Character Error Rate
+  \item[CI/CD] Continuous Integration / Deployment
+  \item[CLAHE] Contrast Limited Adaptive Histogram Equalization
+  \item[DIP] Digital Image Processing
+  \item[HSV/LAB] Hue-Saturation-Value / CIE $L^*a^*b^*$ Color Spaces
+  \item[MAD] Median Absolute Deviation
+  \item[NLM] Non-Local Means Denoising
+  \item[OCR] Optical Character Recognition
+  \item[ORB] Oriented FAST and Rotated BRIEF
+  \item[PSNR] Peak Signal-to-Noise Ratio (dB)
+  \item[RANSAC] Random Sample Consensus
+  \item[ROI] Region of Interest
+  \item[S\&P] Salt \& Pepper Impulse Noise
+  \item[SSIM] Structural Similarity Index Measure
+  \item[WER] Word Error Rate
+\end{description}
+\end{multicols}
 
-\clearpage
+\vspace{0.5cm}
+\begin{singlespace}
 \tableofcontents
 \clearpage
 \listoffigures
-\clearpage
+\vspace{0.6cm}
 \listoftables
+\end{singlespace}

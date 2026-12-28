@@ -1,22 +1,22 @@
 % !TEX program = lualatex
 % ==============================================================================
-% main.tex — File gốc của Báo cáo đồ án PTIT (Adaptive Noise Filter CV)
-% Build trong VS Code (LaTeX Workshop): Ctrl + Alt + B
+% main.tex — Master File for PTIT HCM Image Processing Final Report (English)
+% Build in VS Code (LaTeX Workshop): Ctrl + Alt + B
 % ==============================================================================
-\documentclass[12pt,a4paper,oneside]{report}
+\documentclass[11pt,a4paper,oneside]{report}
 
 \input{preamble}
 
 \begin{document}
 
-% --- Trang bìa PTIT ---
+% --- Cover Page (PTIT Ho Chi Minh City Campus) ---
 \input{chapters/00_titlepage}
 
-% --- Phần đầu (Cam đoan, Cảm ơn, Tóm tắt, Từ viết tắt, Mục lục) ---
+% --- Compact Front Matter ---
 \pagenumbering{roman}
 \input{chapters/00_frontmatter}
 
-% --- Nội dung chính ---
+% --- Main Chapters ---
 \clearpage
 \pagenumbering{arabic}
 \input{chapters/01_introduction}
@@ -25,7 +25,7 @@
 \input{chapters/04_experiments}
 \input{chapters/05_conclusion}
 
-% --- Tài liệu tham khảo ---
+% --- References ---
 \clearpage
 \phantomsection
 \addcontentsline{toc}{chapter}{\bibname}
