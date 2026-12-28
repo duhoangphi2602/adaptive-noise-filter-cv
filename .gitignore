@@ -93,3 +93,6 @@ report/build/
 *.snm
 *.synctex.gz
 *.toc
+
+# Local course reference materials
+docs/course/
