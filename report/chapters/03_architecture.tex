@@ -44,7 +44,7 @@ All internal computations in \texttt{noise\_filter\_cv} convert inputs into cont
   \item \textbf{Opt-In Classical Geometry (\texttt{preprocessing/geometry.py}):} Both \texttt{correct\_perspective} (Canny + \texttt{approxPolyDP} 4-corner homography) and \texttt{deskew\_document} ($\pm 15^\circ$ via Hough/projection/\texttt{minAreaRect}) default to \texttt{enabled: false} for backward compatibility and safely fall back to the unmodified image on flat, axis-aligned scans. Crucially, \textit{Deskew} runs \textbf{after} Adaptive Median so bicubic interpolation does not smear impulse dots into streaks.
   \item \textbf{Sequential Denoising \& Gaussian Router (\texttt{filters/}):} When mixed noise is present, Adaptive Median executes first, $\hat{\sigma}$ is \textbf{re-estimated} on the cleaned signal, and the router selects Wiener (low/moderate noise), Bilateral (edge-preserving moderate noise), or NLM (heavy sensor noise). Users may override routing via \texttt{gaussian\_mode} or per-step \texttt{step\_overrides}.
   \item \textbf{M2 — Illumination Normalization (\texttt{preprocessing/illumination.py}):} Flattens uneven desk-lamp shadows on the LAB $L$-channel strictly after denoising to avoid dark-region noise amplification.
-  \item \textbf{M3 — Auto-CLAHE \& Soft-Cored Unsharp Mask (\texttt{preprocessing/clahe.py}, \texttt{postprocessing/sharpening.py}):} Supports \texttt{mode: off | on | auto}; \texttt{auto} triggers only when measured contrast or brightness falls below configured thresholds, followed by mild sharpening with soft coring.
+  \item \textbf{M3 — Auto-CLAHE \& Soft-Cored Unsharp Mask} (\texttt{clahe.py}, \texttt{sharpening.py}): Supports \texttt{mode: off | on | auto}; \texttt{auto} triggers only when measured contrast or brightness falls below configured thresholds, followed by mild sharpening with soft coring.
   \item \textbf{3-Tier Burst Alignment (\texttt{filters/burst.py}):} For $3$--$7$ handheld frames, aligns images using \texttt{burst\_orb\_homography}, falls back to sub-pixel \texttt{burst\_phase\_correlation} when keypoints are sparse, and gracefully falls back to \texttt{burst\_fallback\_single\_frame} when fewer than 3 frames are provided.
 \end{itemize}
 
@@ -55,8 +55,32 @@ All internal computations in \texttt{noise\_filter\_cv} convert inputs into cont
   \label{fig:tab1-split}
 \end{figure}
 
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Key default configuration parameters in \texttt{configs/default.yaml} (precedence: \texttt{step\_overrides} $>$ \texttt{enable\_clahe} $>$ \texttt{clahe.mode}).}
+\label{tab:config-params}
+\begin{tabular}{@{}p{5.2cm}p{3.4cm}p{5.2cm}@{}}
+\toprule
+\textbf{Section / Parameter} & \textbf{Default Value} & \textbf{Engineering Role} \\
+\midrule
+\texttt{extreme\_low / extreme\_high} & \texttt{5 / 250} & Saturated pepper/salt pixel bounds. \\
+\texttt{median\_diff\_threshold} & \texttt{40} & Min deviation from $3\times 3$ local median. \\
+\texttt{stroke\_guard\_enabled} & \texttt{true} (\texttt{area$\le$3}) & Rejects thin strokes and diacritics. \\
+\texttt{same / opposite\_density\_bypass} & \texttt{0.015 / 0.02} & Preserves recall under dense S\&P clusters. \\
+\texttt{gaussian.min\_sigma} & \texttt{4.0} & Clean-image \textit{Auto-Skip} threshold. \\
+\texttt{gaussian\_router.nlm\_threshold} & \texttt{12.0} (\texttt{auto}) & Routes $\hat{\sigma}\ge 12$ to Non-Local Means. \\
+\texttt{perspective / deskew.enabled} & \texttt{false / false} & Opt-in classical geometry ($\pm 15^\circ$). \\
+\texttt{illumination.target\_bg} & \texttt{0.92} (\texttt{off}) & Target paper lightness on LAB $L$-channel. \\
+\texttt{clahe.mode / clip\_limit} & \texttt{off / 2.0} ($8\times 8$) & Conditional contrast boost (\texttt{auto} in Studio). \\
+\texttt{sharpening.amount / threshold} & \texttt{1.2 / 2} ($r=1.0$) & Soft-cored unsharp mask after denoising. \\
+\texttt{burst.min\_frames} & \texttt{3} (min $10$ inliers) & Burst trigger; fallback below 3 frames. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \section{Decoupled API, CLI, and 4-Tab X-Ray Studio}
-The Streamlit + Plotly demo application (\texttt{app/}) depends strictly \textit{one-way} on \texttt{noise\_filter\_cv}; the core package never imports UI or OCR dependencies at top level. Optional extras \texttt{[ocr]} (\texttt{rapidocr-onnxruntime}) and \texttt{[demo]} (\texttt{streamlit}, \texttt{plotly}, \texttt{pillow}, \texttt{python-docx}, \texttt{openpyxl}, \texttt{pypdfium2}) stay isolated from core CI dependencies.
+The repository follows a strict layered separation: \texttt{src/noise\_filter\_cv/} contains the reusable core package (\texttt{classifier/}, \texttt{filters/}, \texttt{preprocessing/}, \texttt{postprocessing/}, \texttt{metrics/}, \texttt{pipeline.py}), \texttt{configs/} holds declarative YAML profiles, \texttt{app/} implements the Streamlit + Plotly presentation layer (\texttt{tabs/}, \texttt{components/}, \texttt{state.py}, \texttt{utils.py}), and \texttt{tests/} houses the automated verification suite. Dependencies flow strictly \textit{one-way} from \texttt{app/} to \texttt{noise\_filter\_cv}; optional extras \texttt{[ocr]} (\texttt{rapidocr-onnxruntime}) and \texttt{[demo]} (\texttt{streamlit}, \texttt{plotly}, \texttt{pillow}, \texttt{python-docx}, \texttt{openpyxl}, \texttt{pypdfium2}) stay isolated from core CI dependencies.
 
 \begin{lstlisting}[language=Python, caption={Minimal Python API usage returning X-Ray intermediate stages and telemetry.}]
 import cv2
@@ -79,7 +103,45 @@ The interactive top-navigation header organizes four specialized workspaces:
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.92\textwidth,height=0.43\textheight,keepaspectratio]{tab2/step03-3col-and-export.png}
+  \includegraphics[width=0.92\textwidth,height=0.40\textheight,keepaspectratio]{tab1/step02-clean-autoskip.png}
+  \caption{Tab~1 (\textit{Clean Auto-Skip}): clean invoice yields \texttt{Detected: clean}, $\hat{\sigma} = 0.00$, and \texttt{Filters Run = 0}, guaranteeing zero unnecessary blurring.}
+  \label{fig:tab1-autoskip}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.40\textheight,keepaspectratio]{tab1/step04-loupe-4x.png}
+  \caption{Tab~1 (\textit{4$\times$ Pixel-Accurate Magnifier Loupe}): synchronized nearest-neighbor crop comparing degraded input strokes against restored glyphs.}
+  \label{fig:tab1-loupe}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.40\textheight,keepaspectratio]{tab1/step05-xray-telemetry.png}
+  \caption{Tab~1 (\textit{Pipeline X-Ray \& Telemetry}): stage-by-stage intermediate image strip revealing exactly what each classical filter changes.}
+  \label{fig:tab1-xray}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.41\textheight,keepaspectratio]{tab2/step03-3col-and-export.png}
   \caption{Tab~2 (\textit{Burst Document Lab}): 3-column restoration progression from noisy \textit{Frame \#1} ($\sigma=20$) through \textit{Merged Burst} ($\sigma=5.76$) to final illuminated output.}
   \label{fig:tab2-burst}
 \end{figure}
+
+\section{Optional Hybrid and AI Extensions (Opt-In)}
+To remain strictly classical by default while supporting exploratory research, the repository also provides two \textbf{disabled-by-default} opt-in extensions requiring zero changes to core dependencies:
+\begin{itemize}
+  \setlength{\itemsep}{2pt}
+  \item \textbf{Hybrid ONNX Document Denoiser (\texttt{filters/dl\_denoiser.py}):} Supports \texttt{gaussian\_mode} values \texttt{hybrid\_auto} and \texttt{hybrid\_onnx} ($\texttt{hybrid\_enabled: false}$, $\texttt{hybrid\_sigma\_threshold: 20.0}$). Uses lazy \texttt{onnxruntime} imports and pads inputs to multiples of 8 for Residual U-Net alignment. On environments lacking \texttt{models/vi\_doc\_denoiser.onnx} (such as Streamlit Cloud), the UI gracefully warns and falls back to \texttt{nlm}.
+  \item \textbf{Gemini Post-OCR Assistant (\texttt{app/ai\_postprocess.py}):} An optional panel inside Tab~1 OCR Diff using Python's standard \texttt{urllib} (zero extra packages). Given a user-supplied \texttt{GEMINI\_API\_KEY}, it corrects residual spelling/diacritic typos and extracts structured JSON invoice fields (\texttt{document\_type}, \texttt{summary}, \texttt{fields}, \texttt{items}).
+\end{itemize}
+
+\section{Two-Tier Testing, Multi-Platform CI, and Deployment}
+Quality assurance relies on a two-tier verification suite executed inside an isolated \texttt{uv} environment:
+\begin{enumerate}
+  \setlength{\itemsep}{1pt}
+  \item \textbf{Unit Tests:} Verify individual filter math, \texttt{dtype}/shape invariants (\texttt{2D}, \texttt{3D}, $(H,W,1)$), edge cases (empty/constant/tiny images), Stroke Guard recall, geometry fallbacks, and OCR error calculations.
+  \item \textbf{Integration \& UI Tests:} End-to-end \texttt{AppTest} coverage across all four Streamlit tabs, CLI flag propagation, configuration precedence, export integrity, and offline fallback behavior.
+\end{enumerate}
+Automated verification passes \textbf{166 tests} (1 optional real-ONNX test skipped when local weights are absent) with \textbf{91.68\% code coverage} (exceeding the strict 85\% CI gate) and \textbf{0 Ruff lint errors}. GitHub Actions validates \texttt{uv lock --check}, \texttt{uv export} parity, linting, tests, and Docker builds across Ubuntu and Windows. Production deployment follows a strict one-way flow from \texttt{main} (core dependencies only) to \texttt{deploy/streamlit-cloud} hosting \url{https://ocr-filter-studio.streamlit.app/}.

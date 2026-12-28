@@ -7,7 +7,7 @@ This project successfully designed, implemented, and validated \textbf{Noise Cla
   \setlength{\parskip}{0pt}
   \item \textbf{Adaptive Classical Core:} Distinguishes clean, Salt \& Pepper, Gaussian, and mixed noise via connected-component \textit{Stroke Guard} and 2D Haar Wavelet MAD estimation, preserving clean pages via \textit{Auto-Skip} (\texttt{Filters Run = 0}).
   \item \textbf{Quantitative Gains:} Boosts single-frame document PSNR from \textbf{9.60 dB} to \textbf{20.04 dB}, cuts stress CER nearly in half (\textbf{0.340} $\rightarrow$ \textbf{0.185}), lowers handheld Burst noise by $>4\times$, and reduces Vietnamese degraded OCR CER to \textbf{0.0520} (\texttt{PP-OCRv6 vi}).
-  \item \textbf{Engineering Quality:} Verified by \textbf{158 automated tests} (100\% pass, \textbf{92.74\%} coverage), \textbf{0 Ruff lint errors}, Ubuntu/Windows/Docker CI, \texttt{uv.lock} isolation, and deployment at \url{https://ocr-filter-studio.streamlit.app/}.
+  \item \textbf{Engineering Quality:} Verified by \textbf{166 automated tests passed} (1 optional ONNX test skipped when weights are absent; \textbf{91.68\%} coverage), \textbf{0 Ruff lint errors}, Ubuntu/Windows/Docker CI, \texttt{uv.lock} isolation, and deployment at \url{https://ocr-filter-studio.streamlit.app/}.
   \item \textbf{Transparency \& Demo Readiness:} Four-tab X-Ray Studio, multi-format exports (\texttt{PNG}, \texttt{JPG}, \texttt{PDF}, \texttt{TXT}, \texttt{MD}, \texttt{DOCX}, \texttt{XLSX}, \texttt{CSV}, \texttt{JSON}, \texttt{ZIP}), and four infographic demo guides.
 \end{itemize}
 
