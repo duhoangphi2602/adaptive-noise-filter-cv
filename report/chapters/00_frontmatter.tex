@@ -1,20 +1,47 @@
 \chapter*{Lời cam đoan}
 \addcontentsline{toc}{chapter}{Lời cam đoan}
-Tôi/Chúng tôi xin cam đoan báo cáo đồ án môn học \textbf{\reportCourse} với đề tài \textbf{``\reportTitle''} là kết quả nghiên cứu và triển khai thực tế của nhóm. Toàn bộ mã nguồn, số liệu thực nghiệm và hình ảnh minh họa đều được tạo trực tiếp từ hệ thống đã xây dựng và kiểm thử tự động.
+Chúng tôi xin cam đoan báo cáo đồ án môn học \textbf{\reportCourse} với đề tài \textbf{``\reportTitle''} là kết quả nghiên cứu và triển khai thực tế của nhóm tại Học viện Công nghệ Bưu chính Viễn thông — Cơ sở tại TP. Hồ Chí Minh. Toàn bộ mã nguồn, số liệu thực nghiệm và hình ảnh minh họa đều được tạo trực tiếp từ hệ thống đã xây dựng và kiểm thử tự động.
+
+\vspace{1.0cm}
+\noindent\hfill
+\begin{tabular}{c}
+  \textit{TP. Hồ Chí Minh, năm 2026} \\
+  \textbf{Nhóm sinh viên thực hiện} \\[1.2cm]
+  Dư Hoàng Phi — \texttt{N23DCCI057} \\
+  Phạm Minh Khang — \texttt{N23DCCAT034} \\
+\end{tabular}
 
 \clearpage
 \chapter*{Lời cảm ơn}
 \addcontentsline{toc}{chapter}{Lời cảm ơn}
-Nhóm xin gửi lời cảm ơn chân thành đến \textbf{\reportInstructor} đã tận tình giảng dạy, định hướng kiến thức nền tảng môn Xử lý ảnh số và góp ý trong suốt quá trình hoàn thiện đồ án này.
+Nhóm xin gửi lời cảm ơn chân thành đến \textbf{thầy \reportInstructor} đã tận tình giảng dạy, định hướng kiến thức nền tảng môn \textbf{Image Processing (Xử lý ảnh)} và góp ý sát sao trong suốt quá trình hoàn thiện đồ án này.
 
 \clearpage
 \chapter*{Tóm tắt}
 \addcontentsline{toc}{chapter}{Tóm tắt}
-Đồ án xây dựng hệ thống \textbf{Adaptive Noise Filter CV (v0.3.0)} — một pipeline xử lý ảnh số cổ điển thuần túy (0 mô hình AI/DL trong lõi khử nhiễu) nhằm tự động phân loại nhiễu đa nhãn, phục hồi chất lượng ảnh tài liệu và cải thiện độ chính xác nhận dạng ký tự quang học (OCR).
+Đồ án xây dựng hệ thống \textbf{Adaptive Noise Filter CV} — một pipeline xử lý ảnh số cổ điển thuần túy (0 mô hình AI/DL trong lõi khử nhiễu) nhằm tự động phân loại nhiễu đa nhãn, phục hồi chất lượng ảnh tài liệu và cải thiện độ chính xác nhận dạng ký tự quang học (OCR).
 
 Hệ thống kết hợp bộ phát hiện nhiễu xung Salt \& Pepper có bảo vệ nét chữ mảnh (\textit{Stroke Guard}), bộ ước lượng nhiễu Gaussian bằng 2D Haar Wavelet MAD, định tuyến thông minh giữa Wiener / Bilateral / Non-Local Means (NLM), căn chỉnh đa khung Burst (ORB + RANSAC Homography có fallback 3 tầng), chuẩn hóa ánh sáng nền trên kênh $L$ của không gian màu LAB (M2), Auto-CLAHE kết hợp Unsharp Mask với soft coring (M3), cùng các tùy chọn hình học cổ điển (\textit{Perspective Crop} và \textit{Deskew} $\pm 15^\circ$).
 
-Thực nghiệm trên 21 kịch bản benchmark (\texttt{seed=42}) cho thấy phiên bản \texttt{adaptive\_auto\_v020} nâng PSNR trung bình trên 4 kịch bản tài liệu đơn khung từ \textbf{9.60 dB} lên \textbf{20.04 dB}, giảm CER ca stress nặng xuống \textbf{0.185} (so với ảnh gốc \textbf{0.340} và \texttt{single\_nlm} \textbf{0.575}). Với tài liệu tiếng Việt, việc bổ sung hồ sơ \texttt{PP-OCRv6 vi} (\texttt{vi\_v6}) giảm CER trên hóa đơn sạch từ \textbf{0.212} xuống \textbf{0.082} (gần \textbf{2.6$\times$}). Toàn bộ hệ thống được minh họa trực quan qua ứng dụng 4 tab triển khai trực tuyến tại \url{https://ocr-filter-studio.streamlit.app/}.
+Thực nghiệm trên 21 kịch bản benchmark (\texttt{seed=42}) cho thấy pipeline thích nghi đầy đủ nâng PSNR trung bình trên 4 kịch bản tài liệu đơn khung từ \textbf{9.60 dB} lên \textbf{20.04 dB}, giảm CER ca stress nặng xuống \textbf{0.185} (so với ảnh gốc \textbf{0.340} và \texttt{single\_nlm} \textbf{0.575}). Với tài liệu tiếng Việt, việc bổ sung hồ sơ \texttt{PP-OCRv6 vi} (\texttt{vi\_v6}) bên cạnh \texttt{PP-OCRv4 ch} mặc định giúp giảm CER trên hóa đơn sạch từ \textbf{0.212} xuống \textbf{0.082} (gần \textbf{2.6$\times$}). Toàn bộ hệ thống được minh họa trực quan qua ứng dụng 4 tab triển khai trực tuyến tại \url{https://ocr-filter-studio.streamlit.app/}.
+
+\clearpage
+\chapter*{Phân công công việc nhóm}
+\addcontentsline{toc}{chapter}{Phân công công việc nhóm}
+\begin{table}[H]
+\centering
+\caption{Bảng phân công và tỷ lệ đóng góp của các thành viên trong nhóm}
+\label{tab:team-contribution}
+\begin{tabular}{@{}p{3.6cm}p{2.4cm}p{6.6cm}c@{}}
+\toprule
+\textbf{Họ và tên} & \textbf{Mã SV} & \textbf{Nội dung phụ trách chính} & \textbf{Tỷ lệ} \\
+\midrule
+Dư Hoàng Phi & \texttt{N23DCCI057} & Thiết kế kiến trúc pipeline thích nghi (M1--M3), hiệu chỉnh hình học, tích hợp OCR (\texttt{ch\_v4}/\texttt{vi\_v6}), CI/CD, triển khai Streamlit Cloud và tổng hợp báo cáo. & 50\% \\
+\addlinespace
+Phạm Minh Khang & \texttt{N23DCCAT034} & Nghiên cứu thuật toán lọc \& khử nhiễu (Adaptive Median, Wiener, Bilateral, NLM, Burst), xây dựng benchmark ablation, kiểm thử giao diện 4 tab và tài liệu hướng dẫn demo. & 50\% \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \clearpage
 \chapter*{Danh mục từ viết tắt}

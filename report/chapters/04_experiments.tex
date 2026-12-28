@@ -8,40 +8,58 @@ uv run python -m noise_filter_cv.metrics.benchmark --with-ocr
 với \texttt{seed = 42}, \texttt{rapidocr-onnxruntime==1.4.4}, gồm 2 ảnh tự nhiên (\texttt{chelsea}, \texttt{coffee}) và 4 ảnh tài liệu tổng hợp (\texttt{doc\_en\_stamp\_05}, \texttt{doc\_en\_table\_04}, \texttt{doc\_vi\_invoice\_01}, \texttt{doc\_vi\_note\_02}) tách biệt hoàn toàn với tập \textit{tuning}.
 
 \section{Kết quả Ablation trên tài liệu đơn khung}
-Bảng~\ref{tab:single-frame-ablation} chứng minh \texttt{adaptive\_auto\_v020} đạt PSNR vượt trội (\textbf{20.04 dB} so với \textbf{9.60 dB} của ảnh gốc) và CER thấp nhất (\textbf{0.1336}) trên 4 kịch bản tài liệu đơn khung chung.
+Bảng~\ref{tab:single-frame-ablation} chứng minh pipeline thích nghi đầy đủ (\textit{Adaptive Full M1--M3}) đạt PSNR vượt trội (\textbf{20.04 dB} so với \textbf{9.60 dB} của ảnh gốc) và CER thấp nhất (\textbf{0.1336}) trên 4 kịch bản tài liệu đơn khung chung.
 
 \begin{table}[H]
 \centering
-\caption{Trung bình 4 kịch bản tài liệu đơn khung (\texttt{schema\_version: 0.2.0})}
+\caption{Trung bình 4 kịch bản tài liệu đơn khung (21 kịch bản tổng thể, \texttt{seed=42})}
 \label{tab:single-frame-ablation}
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
 \textbf{Phương pháp} & \textbf{PSNR (dB)} & \textbf{SSIM} & \textbf{Latency (ms)} & \textbf{CER $\downarrow$} & \textbf{OCR Conf $\uparrow$} \\
 \midrule
-\texttt{no\_filter}                     & 9.60  & 0.1921 & 0.0   & 0.1910 & 0.9273 \\
-\texttt{single\_wiener}                 & 10.03 & 0.3758 & 200.0 & 0.1802 & 0.9381 \\
-\texttt{single\_bilateral}              & 9.75  & 0.3875 & 200.2 & 0.2154 & 0.9192 \\
-\texttt{single\_nlm}                    & 9.75  & 0.4274 & 594.5 & 0.2927 & 0.8979 \\
-\texttt{ablation\_clahe\_before}        & 18.95 & 0.7985 & 653.9 & 0.1664 & 0.9424 \\
+\texttt{no\_filter}                      & 9.60  & 0.1921 & 0.0   & 0.1910 & 0.9273 \\
+\texttt{single\_wiener}                  & 10.03 & 0.3758 & 200.0 & 0.1802 & 0.9381 \\
+\texttt{single\_bilateral}               & 9.75  & 0.3875 & 200.2 & 0.2154 & 0.9192 \\
+\texttt{single\_nlm}                     & 9.75  & 0.4274 & 594.5 & 0.2927 & 0.8979 \\
+\texttt{ablation\_clahe\_before}         & 18.95 & 0.7985 & 653.9 & 0.1664 & 0.9424 \\
 \texttt{ablation\_illum\_before\_denoise} & 10.94 & 0.8291 & 540.6 & 0.1452 & 0.9550 \\
-\texttt{adaptive\_auto\_v010}           & 10.77 & 0.8242 & 479.3 & 0.1357 & 0.9579 \\
-\textbf{\texttt{adaptive\_auto\_v020}}  & \textbf{20.04} & 0.8232 & 549.9 & \textbf{0.1336} & \textbf{0.9591} \\
+Adaptive Base (M1)                       & 10.77 & 0.8242 & 479.3 & 0.1357 & 0.9579 \\
+\textbf{Adaptive Full (M1--M3)}          & \textbf{20.04} & 0.8232 & 549.9 & \textbf{0.1336} & \textbf{0.9591} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Trên ca stress nặng (\texttt{document\_ocr\_stress\_p=0.15\_sigma=25}), \texttt{adaptive\_auto\_v020} đạt PSNR \textbf{19.04 dB} và giảm CER xuống \textbf{0.185} (so với \texttt{no\_filter} \textbf{0.340} và \texttt{single\_nlm} \textbf{0.575}).
+Trên ca stress nặng (\texttt{document\_ocr\_stress\_p=0.15\_sigma=25}), \textbf{Adaptive Full (M1--M3)} đạt PSNR \textbf{19.04 dB} và giảm CER xuống \textbf{0.185} (so với \texttt{no\_filter} \textbf{0.340} và \texttt{single\_nlm} \textbf{0.575}), minh họa trực quan tại Hình~\ref{fig:tab3-cer}.
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.96\textwidth]{tab1/step07b-vi-chv4-vs-viv6.png}
+  \includegraphics[width=0.94\textwidth]{tab3/step04-filter-shadow-cer.png}
+  \caption{So sánh tỷ lệ lỗi ký tự (\textit{CER}) trên nhóm kịch bản bóng đổ \& nhiễu kép từ Tab 3 (\textit{Benchmark \& Ablation Viewer}).}
+  \label{fig:tab3-cer}
+\end{figure}
+
+\section{Đánh giá Burst Mode \& OCR tiếng Việt có dấu}
+\begin{table}[H]
+\centering
+\caption{Hiệu quả Burst Mode trên chuỗi ảnh chụp cầm tay thiếu sáng}
+\label{tab:burst-summary}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Kịch bản Burst} & \textbf{Phương thức} & \textbf{$\hat{\sigma}$ trước $\rightarrow$ sau} & \textbf{Latency (ms)} & \textbf{Ghi chú OCR} \\
+\midrule
+5 khung tối ($\text{brightness}=0.65$) & ORB + Homography & $20.0 \rightarrow \mathbf{5.76}$ & 400.4 & CER: $0.011 \rightarrow 0.005$ \\
+7 khung rung $5.5$ px ($\text{bright.}=0.50$) & ORB + Homography & $28.0 \rightarrow \mathbf{6.39}$ & 378.0 & Giảm nhiễu $>4\times$ \\
+2 khung (Fallback $<3$) & Single-Frame (\texttt{nlm}) & $20.0 \rightarrow 20.01$ & 408.8 & An toàn, không crash \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.94\textwidth]{tab1/step07b-vi-chv4-vs-viv6.png}
   \caption{Đối chứng OCR trên hóa đơn tiếng Việt sạch \texttt{doc\_vi\_invoice\_01.png}: chuyển từ \texttt{ch\_v4} (\texttt{CER = 0.212}) sang \texttt{vi\_v6} (\texttt{CER = 0.082}).}
   \label{fig:vi-compare}
 \end{figure}
 
-\section{Hiệu quả Burst Mode \& OCR tiếng Việt (\texttt{v0.3.0})}
-\begin{itemize}
-  \item \textbf{Burst 5 khung tối ($\sigma=20$, độ sáng 0.65):} \texttt{burst\_orb\_homography} hạ $\hat{\sigma}$ xuống \textbf{5.76}; OCR giảm một nửa lỗi (\texttt{CER: 0.011 $\rightarrow$ 0.005}, \texttt{WER: 0.065 $\rightarrow$ 0.032}).
-  \item \textbf{Burst 7 khung rung 5.5 px, tối 50\% ($\sigma=28$):} giảm nhiễu hơn \textbf{4$\times$} còn $\hat{\sigma}=\mathbf{6.39}$ trong \textbf{378.0 ms}.
-  \item \textbf{OCR tiếng Việt (\texttt{vi\_v6}):} trên toàn bộ 14 lượt đánh giá suy biến VI, \texttt{adaptive\_auto\_v020} giảm CER từ \textbf{0.1118} xuống \textbf{0.0520} và WER từ \textbf{0.4701} xuống \textbf{0.2601}.
-\end{itemize}
+Trên toàn bộ 14 lượt đánh giá suy biến tiếng Việt (\texttt{VI}), kết hợp pipeline thích nghi với hồ sơ \texttt{PP-OCRv6 vi} giảm CER từ \textbf{0.1118} xuống \textbf{0.0520} và WER từ \textbf{0.4701} xuống \textbf{0.2601}. Với tiếng Anh (\texttt{EN}), hồ sơ mặc định \texttt{PP-OCRv4 ch} giảm CER từ \textbf{0.0695} xuống \textbf{0.0183} và WER từ \textbf{0.2538} xuống \textbf{0.1443}.
